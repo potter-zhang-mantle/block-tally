@@ -1,0 +1,9 @@
+node_modules
+.turbo
+dist
+.expo
+*.log
+.DS_Store
+apps/mobile/ios
+apps/mobile/android
+coverage
