@@ -1,0 +1,67 @@
+import { useRepository } from '@/lib/repository-context'
+import { periodWindow, type PeriodWindow } from '@blocktally/core'
+import { useQuery } from '@tanstack/react-query'
+
+/** Every mutation invalidates this prefix; keep list keys underneath it. */
+export const TXN_QUERY_KEY = ['txns'] as const
+
+const DEFAULT_START_DAY = 1
+
+export function useSettings() {
+  const repo = useRepository()
+  return useQuery({ queryKey: ['settings'], queryFn: () => repo.getSettings() })
+}
+
+export function useCategories(kind?: 'expense' | 'income') {
+  const repo = useRepository()
+  return useQuery({
+    queryKey: ['categories', kind ?? 'all'],
+    queryFn: () => repo.listCategories(kind),
+  })
+}
+
+export function useAccounts() {
+  const repo = useRepository()
+  return useQuery({ queryKey: ['accounts'], queryFn: () => repo.listAccounts() })
+}
+
+export function useBudgets() {
+  const repo = useRepository()
+  return useQuery({ queryKey: ['budgets'], queryFn: () => repo.listBudgets() })
+}
+
+export function useAccountBalances() {
+  const repo = useRepository()
+  return useQuery({ queryKey: ['accounts', 'balances'], queryFn: () => repo.accountBalances() })
+}
+
+/**
+ * The accounting window the whole app reads from. Driven by `settings.startDay`
+ * so a payday-aligned month (§06 screen 09) works everywhere at once.
+ */
+export function useLedgerPeriod(): { startDay: number; window: PeriodWindow } {
+  const settingsQuery = useSettings()
+  const startDay = settingsQuery.data?.startDay ?? DEFAULT_START_DAY
+  return { startDay, window: periodWindow(startDay, new Date()) }
+}
+
+export function usePeriodTxns(window: PeriodWindow) {
+  return useTxnsInRange(window.startMs, window.endMs)
+}
+
+export function useTxnCount() {
+  const repo = useRepository()
+  return useQuery({
+    queryKey: [...TXN_QUERY_KEY, 'count'],
+    queryFn: () => repo.countTxns(),
+  })
+}
+
+/** Arbitrary window — used by the reports screen for multi-month history. */
+export function useTxnsInRange(startMs: number, endMs: number) {
+  const repo = useRepository()
+  return useQuery({
+    queryKey: [...TXN_QUERY_KEY, 'range', startMs, endMs],
+    queryFn: () => repo.listTxnsInRange(startMs, endMs),
+  })
+}

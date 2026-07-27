@@ -30,6 +30,19 @@ export function formatMinor(amountMinor: number, fractionDigits = 2): string {
   return `${sign}${whole}.${frac}`
 }
 
+/**
+ * Display formatting for the UI: same value as `formatMinor`, with thousands
+ * separators. Kept separate so persisted/exported values never pick up commas.
+ */
+export function formatMinorGrouped(amountMinor: number, fractionDigits = 2): string {
+  const plain = formatMinor(amountMinor, fractionDigits)
+  const negative = plain.startsWith('-')
+  const unsigned = negative ? plain.slice(1) : plain
+  const [whole = '0', frac = ''] = unsigned.split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${negative ? '-' : ''}${grouped}${frac ? `.${frac}` : ''}`
+}
+
 export function addMinor(a: number, b: number): number {
   return a + b
 }

@@ -1,4 +1,4 @@
-import { colors } from '@/lib/theme'
+import { colors, space, typography } from '@/lib/theme'
 import { Link, Stack } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
 
@@ -21,10 +21,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
-    backgroundColor: colors.bg,
+    padding: space.xl,
+    backgroundColor: colors.canvas,
   },
-  title: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  link: { marginTop: 16, paddingVertical: 12 },
-  linkText: { fontSize: 15, color: colors.accent, fontWeight: '600' },
+  title: { ...typography.titleSm, fontSize: 18, fontWeight: '700', color: colors.ink },
+  link: { marginTop: space.lg, paddingVertical: space.md },
+  linkText: { ...typography.bodyStrong, color: colors.accent },
 })

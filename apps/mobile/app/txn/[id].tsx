@@ -1,9 +1,30 @@
+import {
+  Amount,
+  Button,
+  Card,
+  CategoryMark,
+  ListGroup,
+  ListRow,
+  StatusBadge,
+  txnBadges,
+} from '@/components/ui'
+import { currencySymbol } from '@/lib/currency'
+import { dayLabel, timeLabel } from '@/lib/format'
+import { TXN_QUERY_KEY, useAccounts, useCategories, useSettings } from '@/lib/queries'
 import { useRepository } from '@/lib/repository-context'
-import { colors } from '@/lib/theme'
-import { formatMinor } from '@blocktally/core'
+import { colors, space, typography } from '@/lib/theme'
+import type { TxnSource, TxnStatus } from '@blocktally/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
+
+const SOURCE_LABELS: Record<string, string> = {
+  manual: '手动记账',
+  ai_text: 'AI 一句话',
+  ai_voice: 'AI 语音',
+  csv_import: '账单导入',
+  chain: '链上同步',
+}
 
 export default function TxnDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -16,68 +37,106 @@ export default function TxnDetailScreen() {
     queryFn: () => repo.getTxn(id),
     enabled: Boolean(id),
   })
-
-  const categoriesQuery = useQuery({
-    queryKey: ['categories'],
-    queryFn: () => repo.listCategories(),
-  })
+  const categoriesQuery = useCategories()
+  const accountsQuery = useAccounts()
+  const settingsQuery = useSettings()
 
   const deleteMutation = useMutation({
     mutationFn: () => repo.softDeleteTxn(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['txns'] })
+      await queryClient.invalidateQueries({ queryKey: TXN_QUERY_KEY })
+      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
       router.back()
+    },
+    onError: (error: unknown) => {
+      Alert.alert('删不掉', error instanceof Error ? error.message : '请稍后再试')
     },
   })
 
   const row = txnQuery.data
-  if (!row) {
+  const symbol = currencySymbol(settingsQuery.data?.baseCurrency)
+
+  if (!row)
     return (
-      <View style={styles.root}>
-        <Text style={styles.meta}>加载中或不存在</Text>
-      </View>
+      <>
+        <Stack.Screen options={{ title: '明细' }} />
+        <View style={styles.root}>
+          <Text style={styles.placeholder}>
+            {txnQuery.isLoading ? '加载中…' : '这笔账目不存在，或者已经删掉了。'}
+          </Text>
+        </View>
+      </>
     )
-  }
 
   const category = (categoriesQuery.data ?? []).find((c) => c.id === row.categoryId)
+  const account = (accountsQuery.data ?? []).find((a) => a.id === row.accountId)
+  const badges = txnBadges({
+    status: row.status as TxnStatus,
+    source: row.source as TxnSource,
+  })
+  const isIncome = row.kind === 'income'
 
   return (
-    <View style={styles.root}>
-      <Text style={styles.amount}>
-        {row.kind === 'income' ? '+' : '-'}¥{formatMinor(row.amountMinor)}
-      </Text>
-      <Text style={styles.line}>{category ? `${category.icon} ${category.name}` : '未分类'}</Text>
-      <Text style={styles.meta}>{new Date(row.occurredAt).toLocaleString()}</Text>
-      <Text style={styles.meta}>来源：{row.source}</Text>
-      {row.note ? <Text style={styles.meta}>备注：{row.note}</Text> : null}
+    <>
+      <Stack.Screen options={{ title: '明细' }} />
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <Card hero>
+          <View style={styles.head}>
+            <CategoryMark name={category?.name ?? '未分类'} size="lg" />
+            <View style={styles.headBody}>
+              <Text style={styles.category}>{category?.name ?? '未分类'}</Text>
+              <View style={styles.badges}>
+                {badges.map((badge) => (
+                  <StatusBadge key={badge.label} label={badge.label} tone={badge.tone} />
+                ))}
+              </View>
+            </View>
+          </View>
+          <Amount
+            minor={row.amountMinor}
+            tone={isIncome ? 'income' : 'neutral'}
+            size="display"
+            signed
+            symbol={symbol}
+            style={styles.amount}
+          />
+        </Card>
 
-      <Pressable
-        style={styles.delete}
-        onPress={() =>
-          Alert.alert('删除这笔账？', '可在同步上线前视为软删除。', [
-            { text: '取消', style: 'cancel' },
-            { text: '删除', style: 'destructive', onPress: () => deleteMutation.mutate() },
-          ])
-        }
-      >
-        <Text style={styles.deleteText}>删除</Text>
-      </Pressable>
-    </View>
+        <ListGroup>
+          <ListRow label="时间" value={`${dayLabel(row.occurredAt)} ${timeLabel(row.occurredAt)}`} />
+          <ListRow label="账户" value={account?.name ?? '—'} />
+          <ListRow label="来源" value={SOURCE_LABELS[row.source] ?? row.source} />
+          {row.merchant ? <ListRow label="商户" value={row.merchant} /> : null}
+          {row.note ? <ListRow label="备注" value={row.note} /> : null}
+        </ListGroup>
+
+        <Button
+          label={deleteMutation.isPending ? '删除中…' : '删除这笔'}
+          variant="danger"
+          disabled={deleteMutation.isPending}
+          onPress={() =>
+            Alert.alert('删除这笔账？', '删除会写进 oplog，同步上线后其他设备也会跟着删。', [
+              { text: '取消', style: 'cancel' },
+              {
+                text: '删除',
+                style: 'destructive',
+                onPress: () => deleteMutation.mutate(),
+              },
+            ])
+          }
+        />
+      </ScrollView>
+    </>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, padding: 20 },
-  amount: { fontSize: 36, fontWeight: '800', color: colors.ink, marginBottom: 16 },
-  line: { fontSize: 18, color: colors.ink, fontWeight: '600', marginBottom: 8 },
-  meta: { color: colors.muted, marginBottom: 6 },
-  delete: {
-    marginTop: 32,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  deleteText: { color: colors.danger, fontWeight: '700' },
+  root: { flex: 1, backgroundColor: colors.canvas },
+  content: { padding: space.screen, gap: space.lg, paddingBottom: space.xxxl },
+  placeholder: { ...typography.body, color: colors.inkMuted, padding: space.screen },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  headBody: { flex: 1, gap: space.sm - 2 },
+  category: { ...typography.titleSm, color: colors.ink },
+  badges: { flexDirection: 'row', gap: space.sm - 2 },
+  amount: { marginTop: space.xl },
 })

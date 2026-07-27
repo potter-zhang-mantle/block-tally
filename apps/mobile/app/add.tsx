@@ -1,198 +1,234 @@
-import { useRepository } from '@/lib/repository-context'
-import { colors } from '@/lib/theme'
-import { parseDecimalToMinor } from '@blocktally/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
 import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+  Amount,
+  CategoryPicker,
+  CategoryPickerEmpty,
+  Keypad,
+  Segmented,
+  UndoToast,
+} from '@/components/ui'
+import { currencySymbol } from '@/lib/currency'
+import { dayLabel } from '@/lib/format'
+import { TXN_QUERY_KEY, useAccounts, useCategories, useSettings } from '@/lib/queries'
+import { useRepository } from '@/lib/repository-context'
+import { colors, space, typography } from '@/lib/theme'
+import {
+  amountInputTotalMinor,
+  EMPTY_AMOUNT_INPUT,
+  formatMinorGrouped,
+  pressAmountKey,
+  type AmountInputState,
+  type AmountKey,
+} from '@blocktally/core'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'expo-router'
+import { useState } from 'react'
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'] as const
+type Kind = 'expense' | 'income'
 
-export default function AddScreen() {
+const KIND_OPTIONS = [
+  { value: 'expense' as const, label: '支出' },
+  { value: 'income' as const, label: '收入' },
+]
+
+/** The date key cycles through the days people actually back-date to. */
+const DAY_OFFSETS = [0, -1, -2] as const
+const MS_PER_DAY = 86_400_000
+const NOTE_MAX_LENGTH = 80
+
+/**
+ * §06 screen 03 — 记账 方案 A（金额优先）.
+ * Opens straight onto the keypad with the first category preselected, so the
+ * fastest path is 输金额 → 保存: two taps. Changing category costs one more.
+ */
+export default function AddTxnScreen() {
   const repo = useRepository()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const [amount, setAmount] = useState('0')
-  const [kind, setKind] = useState<'expense' | 'income'>('expense')
+
+  const [kind, setKind] = useState<Kind>('expense')
+  const [input, setInput] = useState<AmountInputState>(EMPTY_AMOUNT_INPUT)
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [dayOffsetIndex, setDayOffsetIndex] = useState(0)
+  const [note, setNote] = useState('')
+  const [savedMinor, setSavedMinor] = useState<number | null>(null)
 
-  const accountsQuery = useQuery({
-    queryKey: ['accounts'],
-    queryFn: () => repo.listAccounts(),
-  })
-  const categoriesQuery = useQuery({
-    queryKey: ['categories', kind],
-    queryFn: () => repo.listCategories(kind),
-  })
+  const settingsQuery = useSettings()
+  const accountsQuery = useAccounts()
+  const categoriesQuery = useCategories(kind)
 
-  const selectedCategoryId = categoryId ?? categoriesQuery.data?.[0]?.id ?? null
+  const categories = categoriesQuery.data ?? []
+  const selectedCategoryId = categoryId ?? categories[0]?.id ?? null
+  const account = accountsQuery.data?.[0]
+  const symbol = currencySymbol(settingsQuery.data?.baseCurrency)
+
+  const totalMinor = amountInputTotalMinor(input)
+  const occurredAt = Date.now() + DAY_OFFSETS[dayOffsetIndex]! * MS_PER_DAY
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const accountId = accountsQuery.data?.[0]?.id
-      if (!accountId) throw new Error('没有可用账户')
-      if (!selectedCategoryId) throw new Error('请选择分类')
-      const normalized = amount.endsWith('.') ? amount.slice(0, -1) : amount
-      const amountMinor = parseDecimalToMinor(
-        normalized === '0' || normalized === '' ? '0' : normalized,
-      )
+      if (!account) throw new Error('没有可用账户，先在「我的 · 账户」里建一个')
+      if (!selectedCategoryId) throw new Error('先选一个分类')
+      if (totalMinor <= 0) throw new Error('金额要大于 0')
+
       return repo.createTxn({
         kind,
-        accountId,
+        accountId: account.id,
         categoryId: selectedCategoryId,
-        amountMinor,
+        amountMinor: totalMinor,
+        occurredAt,
+        note: note.trim() || undefined,
       })
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['txns'] })
-      router.back()
+    onSuccess: async (created) => {
+      await invalidateLedger()
+      setSavedMinor(created.amountMinor)
+      setInput(EMPTY_AMOUNT_INPUT)
+      setNote('')
     },
-    onError: (err) => {
-      Alert.alert('记不进去', err instanceof Error ? err.message : '请检查金额')
+    onError: (error: unknown) => {
+      Alert.alert('记不进去', error instanceof Error ? error.message : '请检查输入')
     },
   })
 
-  const displayAmount = useMemo(() => {
-    if (!amount.includes('.')) return amount
-    const [w, f = ''] = amount.split('.')
-    return `${w}.${f.slice(0, 2)}`
-  }, [amount])
+  const undoMutation = useMutation({
+    mutationFn: async () => {
+      const [latest] = await repo.listRecentTxns(1)
+      if (!latest) throw new Error('没有可撤销的账目')
+      await repo.softDeleteTxn(latest.id)
+    },
+    onSuccess: async () => {
+      await invalidateLedger()
+      setSavedMinor(null)
+    },
+    onError: (error: unknown) => {
+      Alert.alert('撤销失败', error instanceof Error ? error.message : '请稍后再试')
+    },
+  })
 
-  function onKey(key: string) {
-    if (key === '⌫') {
-      setAmount((prev) => (prev.length <= 1 ? '0' : prev.slice(0, -1)))
-      return
-    }
-    if (key === '.') {
-      setAmount((prev) => (prev.includes('.') ? prev : `${prev}.`))
-      return
-    }
-    setAmount((prev) => {
-      if (prev === '0') return key
-      if (prev.includes('.')) {
-        const frac = prev.split('.')[1] ?? ''
-        if (frac.length >= 2) return prev
-      }
-      if (prev.replace('.', '').length >= 9) return prev
-      return `${prev}${key}`
-    })
+  async function invalidateLedger(): Promise<void> {
+    await queryClient.invalidateQueries({ queryKey: TXN_QUERY_KEY })
+    await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+  }
+
+  function handleKey(key: AmountKey) {
+    setSavedMinor(null)
+    setInput((previous) => pressAmountKey(previous, key))
   }
 
   return (
-    <View style={styles.root}>
-      <View style={styles.kindRow}>
-        {(['expense', 'income'] as const).map((k) => (
-          <Pressable
-            key={k}
-            onPress={() => {
-              setKind(k)
-              setCategoryId(null)
-            }}
-            style={[styles.kindChip, kind === k && styles.kindChipActive]}
-          >
-            <Text style={[styles.kindText, kind === k && styles.kindTextActive]}>
-              {k === 'expense' ? '支出' : '收入'}
-            </Text>
-          </Pressable>
-        ))}
+    <SafeAreaView style={styles.root} edges={['bottom']}>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="取消"
+          hitSlop={space.md}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.headerAction}>取消</Text>
+        </Pressable>
+
+        <Segmented
+          options={KIND_OPTIONS}
+          value={kind}
+          onChange={(next) => {
+            setKind(next)
+            setCategoryId(null)
+          }}
+          compact
+          accessibilityLabel="收支类型"
+        />
+
+        <View style={styles.headerSpacer} />
       </View>
 
-      <Text style={styles.amount}>¥{displayAmount}</Text>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
-        {(categoriesQuery.data ?? []).map((cat) => {
-          const active = cat.id === selectedCategoryId
-          return (
-            <Pressable
-              key={cat.id}
-              onPress={() => setCategoryId(cat.id)}
-              style={[styles.cat, active && styles.catActive]}
-            >
-              <Text style={styles.catIcon}>{cat.icon}</Text>
-              <Text style={[styles.catName, active && styles.catNameActive]}>{cat.name}</Text>
-            </Pressable>
-          )
-        })}
-      </ScrollView>
-
-      <View style={styles.pad}>
-        {KEYS.map((key) => (
-          <Pressable key={key} style={styles.key} onPress={() => onKey(key)}>
-            <Text style={styles.keyText}>{key}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.amountBlock}>
+        <Amount minor={totalMinor} tone="neutral" size="display" symbol={symbol} />
+        <Text style={styles.amountMeta}>
+          {account?.name ?? '未设置账户'} · {dayLabel(occurredAt)}
+          {input.pendingMinor !== null
+            ? ` · 已累加 ${symbol}${formatMinorGrouped(input.pendingMinor)}`
+            : ''}
+        </Text>
       </View>
 
-      <Pressable
-        style={[styles.save, createMutation.isPending && { opacity: 0.6 }]}
-        onPress={() => createMutation.mutate()}
-        disabled={createMutation.isPending}
-      >
-        <Text style={styles.saveText}>保存</Text>
-      </Pressable>
-    </View>
+      {categories.length === 0 ? (
+        <CategoryPickerEmpty message="还没有可用分类" />
+      ) : (
+        <CategoryPicker
+          categories={categories}
+          selectedId={selectedCategoryId}
+          onSelect={setCategoryId}
+        />
+      )}
+
+      <View style={styles.padBlock}>
+        <View style={styles.noteBlock}>
+          <TextInput
+            accessibilityLabel="备注"
+            value={note}
+            onChangeText={setNote}
+            placeholder="加个备注（可选）"
+            placeholderTextColor={colors.inkMuted}
+            style={styles.note}
+            maxLength={NOTE_MAX_LENGTH}
+          />
+        </View>
+
+        {savedMinor !== null ? (
+          <View style={styles.toastBlock}>
+            <UndoToast
+              message={`已记一笔 ${symbol}${formatMinorGrouped(savedMinor)}`}
+              actionLabel="撤销"
+              onAction={() => undoMutation.mutate()}
+            />
+          </View>
+        ) : null}
+
+        <Keypad
+          onKey={handleKey}
+          onSave={() => createMutation.mutate()}
+          saveDisabled={createMutation.isPending || totalMinor <= 0}
+          dateLabel={dayLabel(occurredAt)}
+          onDatePress={() => setDayOffsetIndex((index) => (index + 1) % DAY_OFFSETS.length)}
+        />
+      </View>
+    </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, padding: 16 },
-  kindRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  kindChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  kindChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  kindText: { color: colors.muted, fontWeight: '600' },
-  kindTextActive: { color: '#fff' },
-  amount: {
-    fontSize: 44,
-    fontWeight: '700',
-    color: colors.ink,
-    textAlign: 'center',
-    marginVertical: 12,
-  },
-  cats: { gap: 8, paddingVertical: 8 },
-  cat: {
-    width: 76,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  catActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  catIcon: { fontSize: 20 },
-  catName: { fontSize: 12, color: colors.muted, marginTop: 4 },
-  catNameActive: { color: colors.accent, fontWeight: '700' },
-  pad: {
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 8,
-  },
-  key: {
-    width: '33.333%',
-    paddingVertical: 16,
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.screen,
+    paddingTop: space.sm - 2,
+    paddingBottom: space.sm + 2,
   },
-  keyText: { fontSize: 24, color: colors.ink, fontWeight: '500' },
-  save: {
-    marginTop: 8,
-    backgroundColor: colors.accent,
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
+  headerAction: { ...typography.body, color: colors.inkSoft },
+  headerSpacer: { width: 32 },
+  amountBlock: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.xl,
+    paddingBottom: space.md,
+    alignItems: 'flex-end',
+    gap: space.xs + 2,
   },
-  saveText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  amountMeta: { ...typography.label, fontWeight: '400', color: colors.inkMuted },
+  noteBlock: { paddingHorizontal: space.screen, paddingBottom: space.sm + 2 },
+  note: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: space.md + 2,
+    paddingVertical: space.md + 1,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  toastBlock: { paddingHorizontal: space.screen, paddingBottom: space.sm + 2 },
+  padBlock: { marginTop: 'auto' },
 })

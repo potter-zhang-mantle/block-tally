@@ -119,4 +119,195 @@ describe('createRepository', () => {
       ),
     )
   })
+
+  describe('budgets', () => {
+    it('starts with no budgets', async () => {
+      expect(await repo.listBudgets()).toEqual([])
+    })
+
+    it('creates a category budget and lists it', async () => {
+      const categories = await repo.listCategories('expense')
+      const created = await repo.upsertBudget({
+        categoryId: categories[0]!.id,
+        amountMinor: 140000,
+      })
+
+      expect(created.amountMinor).toBe(140000)
+      expect(created.periodType).toBe('month')
+      const rows = await repo.listBudgets()
+      expect(rows.map((r) => r.id)).toEqual([created.id])
+    })
+
+    it('creates an overall budget when categoryId is null', async () => {
+      const created = await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      expect(created.categoryId).toBeNull()
+    })
+
+    it('updates an existing budget in place instead of inserting a duplicate', async () => {
+      const created = await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      const updated = await repo.upsertBudget({
+        id: created.id,
+        categoryId: null,
+        amountMinor: 700000,
+      })
+
+      expect(updated.id).toBe(created.id)
+      const rows = await repo.listBudgets()
+      expect(rows.length).toBe(1)
+      expect(rows[0]!.amountMinor).toBe(700000)
+    })
+
+    it('updates the existing budget for a category instead of duplicating it', async () => {
+      const categories = await repo.listCategories('expense')
+      const first = await repo.upsertBudget({
+        categoryId: categories[0]!.id,
+        amountMinor: 140000,
+      })
+      const second = await repo.upsertBudget({
+        categoryId: categories[0]!.id,
+        amountMinor: 200000,
+      })
+
+      expect(second.id).toBe(first.id)
+      const rows = await repo.listBudgets()
+      expect(rows.length).toBe(1)
+      expect(rows[0]!.amountMinor).toBe(200000)
+    })
+
+    it('keeps one overall budget no matter how often it is set', async () => {
+      await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      await repo.upsertBudget({ categoryId: null, amountMinor: 700000 })
+
+      const rows = await repo.listBudgets()
+      expect(rows.length).toBe(1)
+      expect(rows[0]!.amountMinor).toBe(700000)
+    })
+
+    it('keeps per-category budgets independent of the overall budget', async () => {
+      const categories = await repo.listCategories('expense')
+      await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      await repo.upsertBudget({ categoryId: categories[0]!.id, amountMinor: 140000 })
+      await repo.upsertBudget({ categoryId: categories[1]!.id, amountMinor: 80000 })
+
+      expect((await repo.listBudgets()).length).toBe(3)
+    })
+
+    it('reuses a category budget that was soft-deleted earlier', async () => {
+      const categories = await repo.listCategories('expense')
+      const created = await repo.upsertBudget({
+        categoryId: categories[0]!.id,
+        amountMinor: 140000,
+      })
+      await repo.deleteBudget(created.id)
+      await repo.upsertBudget({ categoryId: categories[0]!.id, amountMinor: 90000 })
+
+      const rows = await repo.listBudgets()
+      expect(rows.length).toBe(1)
+      expect(rows[0]!.amountMinor).toBe(90000)
+    })
+
+    it('rejects a non-positive budget amount', async () => {
+      await expect(repo.upsertBudget({ categoryId: null, amountMinor: 0 })).rejects.toThrow()
+    })
+
+    it('rejects a startDay outside 1-28', async () => {
+      await expect(
+        repo.upsertBudget({ categoryId: null, amountMinor: 100, startDay: 31 }),
+      ).rejects.toThrow()
+    })
+
+    it('soft-deletes a budget and hides it from listBudgets', async () => {
+      const created = await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      await repo.deleteBudget(created.id)
+      expect(await repo.listBudgets()).toEqual([])
+    })
+
+    it('writes an oplog entry for every budget mutation', async () => {
+      const created = await repo.upsertBudget({ categoryId: null, amountMinor: 600000 })
+      await repo.deleteBudget(created.id)
+
+      const ops = await db.select().from(oplog).orderBy(asc(oplog.seq))
+      expect(ops.map((o) => [o.tableName, o.op])).toEqual([
+        ['budget', 'upsert'],
+        ['budget', 'delete'],
+      ])
+    })
+  })
+
+  describe('accountBalances', () => {
+    it('returns nothing when there are no transactions', async () => {
+      expect(await repo.accountBalances()).toEqual([])
+    })
+
+    it('nets income against expense per account', async () => {
+      const accounts = await repo.listAccounts()
+      const expense = await repo.listCategories('expense')
+      const income = await repo.listCategories('income')
+
+      await repo.createTxn({
+        kind: 'income',
+        accountId: accounts[0]!.id,
+        categoryId: income[0]!.id,
+        amountMinor: 1800000,
+      })
+      await repo.createTxn({
+        kind: 'expense',
+        accountId: accounts[0]!.id,
+        categoryId: expense[0]!.id,
+        amountMinor: 2300,
+      })
+
+      expect(await repo.accountBalances()).toEqual([
+        { accountId: accounts[0]!.id, balanceMinor: 1797700 },
+      ])
+    })
+
+    it('excludes soft-deleted transactions', async () => {
+      const accounts = await repo.listAccounts()
+      const expense = await repo.listCategories('expense')
+      const kept = await repo.createTxn({
+        kind: 'expense',
+        accountId: accounts[0]!.id,
+        categoryId: expense[0]!.id,
+        amountMinor: 1000,
+      })
+      const dropped = await repo.createTxn({
+        kind: 'expense',
+        accountId: accounts[0]!.id,
+        categoryId: expense[0]!.id,
+        amountMinor: 9999,
+      })
+      await repo.softDeleteTxn(dropped.id)
+
+      expect(await repo.accountBalances()).toEqual([
+        { accountId: kept.accountId, balanceMinor: -1000 },
+      ])
+    })
+  })
+
+  describe('countTxns', () => {
+    it('is zero on a fresh ledger', async () => {
+      expect(await repo.countTxns()).toBe(0)
+    })
+
+    it('counts live transactions and skips soft-deleted ones', async () => {
+      const accounts = await repo.listAccounts()
+      const categories = await repo.listCategories('expense')
+      await repo.createTxn({
+        kind: 'expense',
+        accountId: accounts[0]!.id,
+        categoryId: categories[0]!.id,
+        amountMinor: 100,
+      })
+      const dropped = await repo.createTxn({
+        kind: 'expense',
+        accountId: accounts[0]!.id,
+        categoryId: categories[0]!.id,
+        amountMinor: 200,
+      })
+      await repo.softDeleteTxn(dropped.id)
+
+      expect(await repo.countTxns()).toBe(1)
+    })
+  })
 })

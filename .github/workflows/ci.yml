@@ -17,7 +17,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install
-      - run: pnpm rebuild better-sqlite3
+      - name: Install build tools for native modules
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3
+      - run: pnpm install --frozen-lockfile
+      - name: Verify better-sqlite3 native binding
+        run: node -e "require('better-sqlite3'); console.log('better-sqlite3 ok')"
       - run: pnpm test
       - run: pnpm typecheck

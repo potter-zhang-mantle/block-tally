@@ -9,12 +9,24 @@ function windowTxns(txns: LedgerTxn[], window: PeriodWindow): LedgerTxn[] {
   return activeTxns(txns).filter((t) => isInWindow(t.occurredAt, window))
 }
 
-export function monthlySummary(
-  txns: LedgerTxn[],
-  params: { monthDate: Date; startDay?: number },
-): { income: number; expense: number; net: number; window: PeriodWindow } {
-  const startDay = params.startDay ?? 1
-  const window = periodWindow(startDay, params.monthDate)
+export interface RangeSummary {
+  income: number
+  expense: number
+  net: number
+}
+
+export interface CategoryTotal {
+  categoryId: string
+  total: number
+  /** Share of the window's total for the same kind, 0–1. */
+  ratio: number
+}
+
+/**
+ * Income/expense totals over any window. The month-scoped helpers below
+ * delegate here so a monthly and a yearly report can never disagree.
+ */
+export function summarizeWindow(txns: LedgerTxn[], window: PeriodWindow): RangeSummary {
   let income = 0
   let expense = 0
 
@@ -23,23 +35,20 @@ export function monthlySummary(
     else if (txn.kind === 'expense') expense += txn.baseAmountMinor
   }
 
-  return { income, expense, net: income - expense, window }
+  return { income, expense, net: income - expense }
 }
 
-export function categoryBreakdown(
+/** Per-category totals over any window, ranked by total descending. */
+export function categoryBreakdownInWindow(
   txns: LedgerTxn[],
-  params: { monthDate: Date; kind: 'expense' | 'income'; startDay?: number },
-): Array<{ categoryId: string; total: number; ratio: number }> {
-  const startDay = params.startDay ?? 1
-  const window = periodWindow(startDay, params.monthDate)
+  window: PeriodWindow,
+  kind: 'expense' | 'income',
+): CategoryTotal[] {
   const totals = new Map<string, number>()
 
   for (const txn of windowTxns(txns, window)) {
-    if (txn.kind !== params.kind || !txn.categoryId) continue
-    totals.set(
-      txn.categoryId,
-      (totals.get(txn.categoryId) ?? 0) + txn.baseAmountMinor,
-    )
+    if (txn.kind !== kind || !txn.categoryId) continue
+    totals.set(txn.categoryId, (totals.get(txn.categoryId) ?? 0) + txn.baseAmountMinor)
   }
 
   const sum = [...totals.values()].reduce((a, b) => a + b, 0)
@@ -50,6 +59,22 @@ export function categoryBreakdown(
       ratio: sum === 0 ? 0 : total / sum,
     }))
     .sort((a, b) => b.total - a.total)
+}
+
+export function monthlySummary(
+  txns: LedgerTxn[],
+  params: { monthDate: Date; startDay?: number },
+): RangeSummary & { window: PeriodWindow } {
+  const window = periodWindow(params.startDay ?? 1, params.monthDate)
+  return { ...summarizeWindow(txns, window), window }
+}
+
+export function categoryBreakdown(
+  txns: LedgerTxn[],
+  params: { monthDate: Date; kind: 'expense' | 'income'; startDay?: number },
+): CategoryTotal[] {
+  const window = periodWindow(params.startDay ?? 1, params.monthDate)
+  return categoryBreakdownInWindow(txns, window, params.kind)
 }
 
 export function budgetProgress(
