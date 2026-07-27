@@ -1,46 +1,37 @@
-import { colors } from '@/lib/theme'
-import { Tabs } from 'expo-router'
-import { Text } from 'react-native'
+import { TabBar, type TabBarItem } from '@/components/ui'
+import { Tabs, useRouter } from 'expo-router'
 
-function TabLabel({ label, focused }: { label: string; focused: boolean }) {
-  return (
-    <Text style={{ fontSize: 11, color: focused ? colors.accent : colors.muted, fontWeight: focused ? '700' : '500' }}>
-      {label}
-    </Text>
-  )
-}
+/**
+ * §05 导航 — 账本 / 报表 / [+] / 预算 / 我的.
+ * The Global edition swaps the fourth tab for Wallets; the CN build never
+ * ships that route, so the difference is a single entry in this list.
+ */
+const TAB_ITEMS: ReadonlyArray<TabBarItem> = [
+  { key: 'index', label: '账本', glyph: 'ledger' },
+  { key: 'stats', label: '报表', glyph: 'reports' },
+  { key: 'budget', label: '预算', glyph: 'budget' },
+  { key: 'settings', label: '我的', glyph: 'profile' },
+]
 
 export default function TabLayout() {
+  const router = useRouter()
+
   return (
     <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTitleStyle: { color: colors.ink, fontWeight: '700' },
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarActiveTintColor: colors.accent,
-      }}
+      screenOptions={{ headerShown: false }}
+      tabBar={({ state, navigation }) => (
+        <TabBar
+          items={TAB_ITEMS}
+          activeKey={state.routes[state.index]?.name ?? 'index'}
+          onSelect={(key) => navigation.navigate(key)}
+          onAdd={() => router.push('/add')}
+        />
+      )}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: '块账',
-          tabBarLabel: ({ focused }) => <TabLabel label="首页" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="stats"
-        options={{
-          title: '报表',
-          tabBarLabel: ({ focused }) => <TabLabel label="报表" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: '设置',
-          tabBarLabel: ({ focused }) => <TabLabel label="设置" focused={focused} />,
-        }}
-      />
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="stats" />
+      <Tabs.Screen name="budget" />
+      <Tabs.Screen name="settings" />
     </Tabs>
   )
 }
