@@ -1,9 +1,16 @@
 import { assertPositiveMinor, type TxnKind, type TxnSource } from '@blocktally/core'
-import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { canonicalOplog, sha256Hex } from './hash'
 import { createId, nowMs } from './id'
 import type { AppDatabase } from './seed'
-import { account, category, oplog, settings, txn } from './schema'
+import { account, budget, category, oplog, settings, txn } from './schema'
+
+/** Accounting periods are payday-driven; day 29–31 does not exist every month. */
+const MIN_START_DAY = 1
+const MAX_START_DAY = 28
+
+/** Kinds that move money in or out of an account. `transfer` nets to zero. */
+const BALANCE_KINDS = ['income', 'expense'] as const
 
 export interface CreateTxnInput {
   kind: TxnKind
@@ -17,6 +24,20 @@ export interface CreateTxnInput {
   source?: TxnSource
 }
 
+export interface UpsertBudgetInput {
+  /** Omit to create; pass an existing id to update in place. */
+  id?: string
+  /** `null` means the overall monthly budget rather than a per-category one. */
+  categoryId: string | null
+  amountMinor: number
+  startDay?: number
+}
+
+export interface AccountBalance {
+  accountId: string
+  balanceMinor: number
+}
+
 export interface LedgerRepository {
   listAccounts: () => Promise<Array<typeof account.$inferSelect>>
   listCategories: (kind?: 'expense' | 'income') => Promise<Array<typeof category.$inferSelect>>
@@ -25,6 +46,12 @@ export interface LedgerRepository {
   getTxn: (id: string) => Promise<typeof txn.$inferSelect | null>
   createTxn: (input: CreateTxnInput) => Promise<typeof txn.$inferSelect>
   softDeleteTxn: (id: string) => Promise<void>
+  listBudgets: () => Promise<Array<typeof budget.$inferSelect>>
+  upsertBudget: (input: UpsertBudgetInput) => Promise<typeof budget.$inferSelect>
+  deleteBudget: (id: string) => Promise<void>
+  /** Live row count. Cheaper than fetching every row to measure the ledger. */
+  countTxns: () => Promise<number>
+  accountBalances: () => Promise<AccountBalance[]>
   getSettings: () => Promise<typeof settings.$inferSelect>
   exportSnapshot: () => Promise<{
     schema_version: 1
@@ -61,6 +88,32 @@ function runTransaction(db: AppDatabase, fn: (tx: AppDatabase) => void): void {
 
 export function createRepository(db: AppDatabase, deviceId = 'local-dev'): LedgerRepository {
   let hlcCounter = 0
+
+  async function findBudgetById(id: string) {
+    const rows = await db
+      .select()
+      .from(budget)
+      .where(and(eq(budget.id, id), isNull(budget.deletedAt)))
+      .limit(1)
+    return rows[0]
+  }
+
+  /** The live budget owning this category, or the overall one when `null`. */
+  async function findLiveBudgetForCategory(categoryId: string | null) {
+    const rows = await db
+      .select()
+      .from(budget)
+      .where(
+        and(
+          isNull(budget.deletedAt),
+          categoryId === null
+            ? isNull(budget.categoryId)
+            : eq(budget.categoryId, categoryId),
+        ),
+      )
+      .limit(1)
+    return rows[0]
+  }
 
   async function ensureHlcCounter(): Promise<void> {
     if (hlcCounter > 0) return
@@ -222,6 +275,107 @@ export function createRepository(db: AppDatabase, deviceId = 'local-dev'): Ledge
         tx.update(txn).set({ deletedAt: ts, updatedAt: ts }).where(eq(txn.id, id)).run()
         tx.insert(oplog).values(opRow).run()
       })
+    },
+
+    async listBudgets() {
+      return db
+        .select()
+        .from(budget)
+        .where(isNull(budget.deletedAt))
+        .orderBy(budget.categoryId)
+    },
+
+    async upsertBudget(input) {
+      assertPositiveMinor(input.amountMinor)
+      const startDay = input.startDay ?? (await this.getSettings()).startDay
+      if (
+        !Number.isInteger(startDay) ||
+        startDay < MIN_START_DAY ||
+        startDay > MAX_START_DAY
+      )
+        throw new Error(
+          `budget startDay must be an integer between ${MIN_START_DAY} and ${MAX_START_DAY}`,
+        )
+
+      const ts = nowMs()
+
+      // A ledger has at most one live budget per (category, period): the overall
+      // budget when categoryId is null, one per category otherwise. Without this
+      // lookup a second save inserts a duplicate, and the budget then appears
+      // twice in 预算 and 报表 预算执行.
+      const existing = input.id
+        ? await findBudgetById(input.id)
+        : await findLiveBudgetForCategory(input.categoryId)
+      if (input.id && !existing) throw new Error(`budget not found: ${input.id}`)
+
+      const row = {
+        id: existing?.id ?? createId(),
+        categoryId: input.categoryId,
+        periodType: existing?.periodType ?? 'month',
+        amountMinor: input.amountMinor,
+        startDay,
+        createdAt: existing?.createdAt ?? ts,
+        updatedAt: ts,
+        deletedAt: null,
+      }
+
+      const opRow = await buildOplogRow({
+        tableName: 'budget',
+        rowId: row.id,
+        op: 'upsert',
+        payload: { ...row, schema_version: 1 },
+      })
+
+      runTransaction(db, (tx) => {
+        if (existing)
+          tx.update(budget)
+            .set({
+              categoryId: row.categoryId,
+              amountMinor: row.amountMinor,
+              startDay: row.startDay,
+              updatedAt: row.updatedAt,
+            })
+            .where(eq(budget.id, row.id))
+            .run()
+        else tx.insert(budget).values(row).run()
+        tx.insert(oplog).values(opRow).run()
+      })
+
+      return row
+    },
+
+    async deleteBudget(id) {
+      const ts = nowMs()
+      const opRow = await buildOplogRow({
+        tableName: 'budget',
+        rowId: id,
+        op: 'delete',
+        payload: null,
+      })
+
+      runTransaction(db, (tx) => {
+        tx.update(budget).set({ deletedAt: ts, updatedAt: ts }).where(eq(budget.id, id)).run()
+        tx.insert(oplog).values(opRow).run()
+      })
+    },
+
+    async countTxns() {
+      const rows = await db
+        .select({ total: sql<number>`count(*)` })
+        .from(txn)
+        .where(isNull(txn.deletedAt))
+      return rows[0]?.total ?? 0
+    },
+
+    async accountBalances() {
+      return db
+        .select({
+          accountId: txn.accountId,
+          balanceMinor: sql<number>`sum(case when ${txn.kind} = 'income' then ${txn.baseAmountMinor} else -${txn.baseAmountMinor} end)`,
+        })
+        .from(txn)
+        .where(and(isNull(txn.deletedAt), inArray(txn.kind, [...BALANCE_KINDS])))
+        .groupBy(txn.accountId)
     },
 
     async getSettings() {
