@@ -25,6 +25,14 @@ name: 清空本机账本
 
 - tapOn:
     id: 'tab-settings'
+
+# 清空这一行在设置页底部，是否需要滚动取决于屏幕高度——本地的两台设备刚好
+# 一屏放得下，CI 的 emulator 放不下（加上「从 JSON 备份恢复」后页面更长了）。
+# 先滚到它，别依赖屏幕尺寸。
+- scrollUntilVisible:
+    element:
+      id: 'row-clear-ledger'
+    direction: DOWN
 - tapOn:
     id: 'row-clear-ledger'
 
