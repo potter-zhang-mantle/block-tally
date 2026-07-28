@@ -1,7 +1,7 @@
 import { assertPositiveMinor, type TxnKind, type TxnSource } from '@blocktally/core'
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { canonicalOplog, sha256Hex } from './hash'
 import { createId, nowMs } from './id'
+import { buildHlc, genesisHash, hashOplogRow, type OplogInsert } from './oplog-chain'
 import type { AppDatabase } from './seed'
 import { account, budget, category, oplog, settings, txn } from './schema'
 
@@ -59,25 +59,8 @@ export interface LedgerRepository {
     accounts: Array<typeof account.$inferSelect>
     categories: Array<typeof category.$inferSelect>
     transactions: Array<typeof txn.$inferSelect>
+    budgets: Array<typeof budget.$inferSelect>
   }>
-}
-
-type OplogInsert = {
-  opId: string
-  hlc: string
-  deviceId: string
-  tableName: string
-  rowId: string
-  op: 'upsert' | 'delete'
-  payload: string | null
-  prevHash: string
-  syncedAt: null
-}
-
-function buildHlc(deviceId: string, counter: number): string {
-  const phys = String(Date.now()).padStart(13, '0')
-  const cnt = String(counter).padStart(4, '0')
-  return `${phys}:${cnt}:${deviceId.slice(0, 8)}`
 }
 
 function runTransaction(db: AppDatabase, fn: (tx: AppDatabase) => void): void {
@@ -128,19 +111,17 @@ export function createRepository(db: AppDatabase, deviceId = 'local-dev'): Ledge
   async function nextPrevHash(): Promise<string> {
     const prev = await db.select().from(oplog).orderBy(desc(oplog.seq)).limit(1)
     const last = prev[0]
-    if (!last) return sha256Hex(deviceId)
-    return sha256Hex(
-      canonicalOplog({
-        opId: last.opId,
-        hlc: last.hlc,
-        deviceId: last.deviceId,
-        tableName: last.tableName,
-        rowId: last.rowId,
-        op: last.op,
-        payload: last.payload,
-        prevHash: last.prevHash,
-      }),
-    )
+    if (!last) return genesisHash(deviceId)
+    return hashOplogRow({
+      opId: last.opId,
+      hlc: last.hlc,
+      deviceId: last.deviceId,
+      tableName: last.tableName,
+      rowId: last.rowId,
+      op: last.op as 'upsert' | 'delete',
+      payload: last.payload,
+      prevHash: last.prevHash,
+    })
   }
 
   async function buildOplogRow(params: {
@@ -154,7 +135,7 @@ export function createRepository(db: AppDatabase, deviceId = 'local-dev'): Ledge
     const prevHash = await nextPrevHash()
     return {
       opId: createId(),
-      hlc: buildHlc(deviceId, hlcCounter),
+      hlc: buildHlc(deviceId, hlcCounter, nowMs()),
       deviceId,
       tableName: params.tableName,
       rowId: params.rowId,
@@ -386,10 +367,11 @@ export function createRepository(db: AppDatabase, deviceId = 'local-dev'): Ledge
     },
 
     async exportSnapshot() {
-      const [accounts, categories, transactions] = await Promise.all([
+      const [accounts, categories, transactions, budgets] = await Promise.all([
         db.select().from(account).where(isNull(account.deletedAt)),
         db.select().from(category).where(isNull(category.deletedAt)),
         db.select().from(txn).where(isNull(txn.deletedAt)),
+        db.select().from(budget).where(isNull(budget.deletedAt)),
       ])
       return {
         schema_version: 1 as const,
@@ -397,6 +379,9 @@ export function createRepository(db: AppDatabase, deviceId = 'local-dev'): Ledge
         accounts,
         categories,
         transactions,
+        // Required for a lossless round trip (TRD-01 §5). Omitting these made
+        // 换机 silently drop every budget the user had set.
+        budgets,
       }
     },
   }

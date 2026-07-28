@@ -1,4 +1,5 @@
 import { useRepository } from '@/lib/repository-context'
+import { canRestore } from '@/lib/restore'
 import { periodWindow, type PeriodWindow } from '@blocktally/core'
 import { useQuery } from '@tanstack/react-query'
 
@@ -47,6 +48,18 @@ export function useLedgerPeriod(): { startDay: number; window: PeriodWindow } {
 
 export function usePeriodTxns(window: PeriodWindow) {
   return useTxnsInRange(window.startMs, window.endMs)
+}
+
+/**
+ * Whether a JSON restore is allowed. Asks the restorer rather than deriving it
+ * from `useTxnCount`, which excludes soft-deleted rows — those still block a
+ * restore, and a mismatch would offer the picker only to fail on confirm.
+ */
+export function useCanRestore() {
+  return useQuery({
+    queryKey: [...TXN_QUERY_KEY, 'can-restore'],
+    queryFn: () => canRestore(),
+  })
 }
 
 export function useTxnCount() {
