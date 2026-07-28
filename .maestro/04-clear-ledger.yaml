@@ -1,0 +1,60 @@
+# 清空本机账本的两级确认（不可逆操作）。
+# 回归的是「两次确认都在，且清空后账本可以立刻继续记账」。
+appId: ${APP_ID}
+name: 清空本机账本
+---
+- clearState
+- launchApp
+- runFlow:
+    when:
+      visible: '关于使用统计'
+    commands:
+      - tapOn: '好'
+
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'keypad-key-5'
+- tapOn:
+    id: 'keypad-key-0'
+- tapOn:
+    id: 'keypad-save'
+- tapOn: '取消'
+- assertVisible:
+    id: 'txn-row'
+
+- tapOn:
+    id: 'tab-settings'
+
+# 清空这一行在设置页底部，是否需要滚动取决于屏幕高度——本地的两台设备刚好
+# 一屏放得下，CI 的 emulator 放不下（加上「从 JSON 备份恢复」后页面更长了）。
+# 先滚到它，别依赖屏幕尺寸。
+- scrollUntilVisible:
+    element:
+      id: 'row-clear-ledger'
+    direction: DOWN
+- tapOn:
+    id: 'row-clear-ledger'
+
+# 第一级：说明后果 + 指向导出。
+- assertVisible: '我已备份，继续'
+- tapOn: '我已备份，继续'
+
+# 第二级：不可逆确认。
+- assertVisible: '真的要清空吗？'
+- tapOn: '清空'
+- assertVisible: '已清空'
+- tapOn: '好'
+
+# 清空后账本为空，但仍可记账——默认账户与分类已重建。
+- tapOn:
+    id: 'tab-index'
+- assertNotVisible:
+    id: 'txn-row'
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'keypad-key-1'
+- tapOn:
+    id: 'keypad-save'
+- assertVisible: '撤销'

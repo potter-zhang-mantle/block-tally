@@ -93,7 +93,7 @@ function AccountGroup({
   isCredit = false,
 }: {
   title: string
-  accounts: ReadonlyArray<AccountRow>
+  accounts: readonly AccountRow[]
   balances: ReadonlyMap<string, number>
   symbol: string
   isCredit?: boolean

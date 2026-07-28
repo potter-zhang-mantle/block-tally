@@ -1,0 +1,90 @@
+name: e2e
+
+# TRD-15 §3: E2E runs after merge to main and nightly, not on every PR — a
+# native build plus an emulator boot costs ~20 minutes and would stall reviews.
+#
+# The one exception is a PR that touches the E2E setup itself: a broken flow or
+# workflow should fail in review, not overnight on main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.maestro/**'
+      - '.github/workflows/e2e.yml'
+  schedule:
+    - cron: '0 18 * * *' # 02:00 CST
+  workflow_dispatch:
+
+jobs:
+  maestro-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_EDITION: cn
+      APP_ID: com.blocktally.cn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: pnpm install --frozen-lockfile
+
+      # Generates the android/ project from app.config.js, so the bundle id
+      # and the edition wiring under test are the real ones.
+      - name: Prebuild Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      # Release, not debug: a debug APK loads its JS bundle from a Metro dev
+      # server, which does not exist on CI — the app would start with no JS and
+      # every selector would miss. Release embeds the bundle, and Expo's
+      # template signs it with the debug keystore, so it installs fine here.
+      - name: Build release APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Maestro flows
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            maestro test .maestro --format junit --output maestro-report.xml -e APP_ID=$APP_ID
+
+      # Screenshots and the recording are the only way to diagnose a flow that
+      # failed on a machine nobody can attach to.
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-artifacts
+          path: |
+            maestro-report.xml
+            ~/.maestro/tests/**
+          if-no-files-found: warn
+          retention-days: 14

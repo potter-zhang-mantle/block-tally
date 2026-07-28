@@ -1,42 +1,9 @@
-import { formatMinor } from '@blocktally/core'
+import { getServices } from '@/lib/db'
+import { buildDiagnosticsPayload, toCsv, type ExportSnapshot } from '@/lib/export-format'
 import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 
-/** Anything with the fields the exporters read. */
-export interface ExportSnapshot {
-  transactions: ReadonlyArray<{
-    id: string
-    kind: string
-    amountMinor: number
-    currency: string
-    occurredAt: number
-    categoryId: string | null
-    note: string | null
-  }>
-}
-
-const CSV_HEADER = '# blocktally export v1\nid,kind,amount,currency,occurred_at,category_id,note\n'
-/** Excel on Windows needs the BOM to read UTF-8 Chinese correctly. */
-const UTF8_BOM = '﻿'
-
-function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
-}
-
-function toCsv(snapshot: ExportSnapshot): string {
-  const lines = snapshot.transactions.map((txn) =>
-    [
-      txn.id,
-      txn.kind,
-      formatMinor(txn.amountMinor),
-      txn.currency,
-      new Date(txn.occurredAt).toISOString(),
-      txn.categoryId ?? '',
-      csvCell(txn.note ?? ''),
-    ].join(','),
-  )
-  return `${UTF8_BOM}${CSV_HEADER}${lines.join('\n')}`
-}
+export type { ExportSnapshot }
 
 /**
  * Writes an export to the cache directory and hands it to the share sheet.
@@ -56,4 +23,20 @@ export function exportJson(snapshot: unknown): Promise<string> {
 
 export function exportCsv(snapshot: ExportSnapshot): Promise<string> {
   return writeAndShare('blocktally-export.csv', toCsv(snapshot))
+}
+
+/**
+ * Phase 0 telemetry hand-off: 内测 users share this file back so the D30 /
+ * 记账时长 gates can be measured before the sync service exists (TRD-01 §1).
+ */
+export async function exportDiagnostics(): Promise<string> {
+  const { events, prefs } = await getServices()
+  const [rows, devicePrefs] = await Promise.all([events.list(), prefs.read()])
+
+  const payload = buildDiagnosticsPayload({
+    deviceId: devicePrefs.deviceId,
+    events: rows,
+    exportedAt: new Date(),
+  })
+  return writeAndShare('blocktally-diagnostics.json', JSON.stringify(payload, null, 2))
 }

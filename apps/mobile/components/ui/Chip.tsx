@@ -30,7 +30,7 @@ export interface ChipOption<T extends string> {
 }
 
 export interface ChipRowProps<T extends string> {
-  options: ReadonlyArray<ChipOption<T>>
+  options: readonly ChipOption<T>[]
   value: T
   onChange: (value: T) => void
 }

@@ -77,6 +77,21 @@ export const oplog = sqliteTable('oplog', {
   syncedAt: integer('synced_at'),
 })
 
+/**
+ * Local-only telemetry queue (TRD-01 §1). Deliberately outside the oplog and
+ * the export snapshot: these rows never sync, never enter the hash chain and
+ * are not part of the user's ledger. `flushedAt` is reserved for Phase 0.5,
+ * when the sync service gains an ingest endpoint.
+ */
+export const event = sqliteTable('event', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  ts: integer('ts').notNull(),
+  sessionId: text('session_id').notNull(),
+  params: text('params'),
+  flushedAt: integer('flushed_at'),
+})
+
 export const settings = sqliteTable('settings', {
   id: integer('id').primaryKey(),
   baseCurrency: text('base_currency').notNull().default('CNY'),
@@ -91,5 +106,6 @@ export const schema = {
   txn,
   budget,
   oplog,
+  event,
   settings,
 }

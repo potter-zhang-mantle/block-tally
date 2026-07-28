@@ -1,0 +1,29 @@
+# 记一笔后 3 秒内撤销（TRD-01 §3 的撤销条）。
+# 撤销走软删除 + oplog delete，回归的是「误记一笔能立刻收回」。
+appId: ${APP_ID}
+name: 记一笔后撤销
+---
+- clearState
+- launchApp
+- runFlow:
+    when:
+      visible: '关于使用统计'
+    commands:
+      - tapOn: '好'
+
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'keypad-key-9'
+- tapOn:
+    id: 'keypad-key-9'
+- tapOn:
+    id: 'keypad-save'
+
+- assertVisible: '撤销'
+- tapOn: '撤销'
+
+# 撤销后账本回到空状态：列表里不该再有任何行。
+- tapOn: '取消'
+- assertNotVisible:
+    id: 'txn-row'

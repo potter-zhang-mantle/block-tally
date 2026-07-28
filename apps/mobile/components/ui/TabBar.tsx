@@ -16,7 +16,7 @@ export interface TabBarItem {
 }
 
 export interface TabBarProps {
-  items: ReadonlyArray<TabBarItem>
+  items: readonly TabBarItem[]
   activeKey: string
   onSelect: (key: string) => void
   onAdd: () => void
@@ -49,6 +49,7 @@ export function TabBar({ items, activeKey, onSelect, onAdd, addLabel = '记一�
       ))}
 
       <Pressable
+        testID="tab-add"
         accessibilityRole="button"
         accessibilityLabel={addLabel}
         onPress={onAdd}
@@ -82,6 +83,7 @@ function Tab({
 }) {
   return (
     <Pressable
+      testID={`tab-${item.key}`}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
       accessibilityLabel={item.label}

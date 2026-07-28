@@ -1,0 +1,54 @@
+# 导出前的明文警告与取消路径（TRD-01 §5）。
+#
+# 范围有意止于警告与取消，不走完 shareAsync：
+#   - 系统分享面板由 OS 渲染，关掉它要匹配 iOS 的 Close 或 Android 的返回键，
+#     跨平台、跨系统语言都不稳，是 flaky 的常见来源；
+#   - 面板之后的「已导出」只是 expo-sharing 返回后的回执，不是本项目的逻辑；
+#   - 真正属于我们的部分——CSV/JSON 的字节格式——由 export-format.test.ts
+#     断言。Maestro 读不到沙盒文件，用 E2E 猜文件内容只会得到脆弱的测试。
+#
+# 这里守的是那句明文警告：它一旦被误删，用户会在不知情的情况下把全部账目
+# 分享出去。文案本身就是被测内容，所以此处用文本断言而非 testID。
+appId: ${APP_ID}
+name: 导出前的明文警告与取消路径
+---
+- clearState
+- launchApp
+- runFlow:
+    when:
+      visible: '关于使用统计'
+    commands:
+      - tapOn: '好'
+
+# 先记一笔，对空账本导出说明不了问题。
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'keypad-key-8'
+- tapOn:
+    id: 'keypad-key-8'
+- tapOn:
+    id: 'keypad-save'
+- tapOn: '取消'
+
+- tapOn:
+    id: 'tab-settings'
+
+# JSON 导出：警告必须先于任何写文件的动作出现。
+- assertVisible:
+    id: 'row-export-json'
+- tapOn:
+    id: 'row-export-json'
+- assertVisible: '导出文件是明文，包含全部账目。请妥善保管，不要传到不可信的位置。'
+- tapOn: '取消'
+
+# CSV 导出走同一条确认路径，同样的警告。
+- tapOn:
+    id: 'row-export-csv'
+- assertVisible: '导出文件是明文，包含全部账目。请妥善保管，不要传到不可信的位置。'
+- tapOn: '取消'
+
+# 取消之后仍停在设置页，账目计数未变。
+- assertVisible:
+    id: 'row-export-json'
+- assertVisible: '1'

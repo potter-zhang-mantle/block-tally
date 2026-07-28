@@ -6,7 +6,7 @@ import { Tabs, useRouter } from 'expo-router'
  * The Global edition swaps the fourth tab for Wallets; the CN build never
  * ships that route, so the difference is a single entry in this list.
  */
-const TAB_ITEMS: ReadonlyArray<TabBarItem> = [
+const TAB_ITEMS: readonly TabBarItem[] = [
   { key: 'index', label: '账本', glyph: 'ledger' },
   { key: 'stats', label: '报表', glyph: 'reports' },
   { key: 'budget', label: '预算', glyph: 'budget' },

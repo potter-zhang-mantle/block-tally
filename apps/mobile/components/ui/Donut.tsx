@@ -10,7 +10,7 @@ export interface DonutSlice {
 }
 
 export interface DonutProps {
-  slices: ReadonlyArray<DonutSlice>
+  slices: readonly DonutSlice[]
   size?: number
   thickness?: number
   /** Centre label, e.g. 本月支出 / 4,735. */
@@ -74,7 +74,11 @@ export function Donut({
       {(caption || centerLabel) && (
         <View style={styles.center} pointerEvents="none">
           {caption ? <Text style={styles.caption}>{caption}</Text> : null}
-          {centerLabel ? <Text style={styles.centerLabel}>{centerLabel}</Text> : null}
+          {centerLabel ? (
+            <Text testID="donut-center-label" style={styles.centerLabel}>
+              {centerLabel}
+            </Text>
+          ) : null}
         </View>
       )}
     </View>
@@ -83,7 +87,7 @@ export function Donut({
 
 /** Assigns the brand ramp to slices in descending order, greying out the tail. */
 export function toDonutSlices(
-  entries: ReadonlyArray<{ key: string; ratio: number }>,
+  entries: readonly { key: string; ratio: number }[],
 ): DonutSlice[] {
   return entries.map((entry, index) => ({
     ...entry,

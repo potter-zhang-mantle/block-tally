@@ -10,7 +10,7 @@ export interface TxnRowProps {
   meta: string
   amountMinor: number
   isIncome: boolean
-  badges?: ReadonlyArray<TxnBadge>
+  badges?: readonly TxnBadge[]
   onPress?: () => void
 }
 
@@ -25,6 +25,7 @@ export function TxnRow({
 }: TxnRowProps) {
   return (
     <Pressable
+      testID="txn-row"
       accessibilityRole="button"
       accessibilityLabel={`${title} ${isIncome ? '收入' : '支出'} ${meta}`}
       onPress={onPress}

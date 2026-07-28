@@ -8,7 +8,7 @@ export interface PickableCategory {
 }
 
 export interface CategoryPickerProps {
-  categories: ReadonlyArray<PickableCategory>
+  categories: readonly PickableCategory[]
   selectedId: string | null
   onSelect: (id: string) => void
 }
