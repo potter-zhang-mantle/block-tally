@@ -6,6 +6,8 @@ import {
   Segmented,
   UndoToast,
 } from '@/components/ui'
+import { notify } from '@/lib/alert'
+import { buildTxnParams, EVENTS, track } from '@/lib/analytics'
 import { currencySymbol } from '@/lib/currency'
 import { dayLabel } from '@/lib/format'
 import { TXN_QUERY_KEY, useAccounts, useCategories, useSettings } from '@/lib/queries'
@@ -21,8 +23,8 @@ import {
 } from '@blocktally/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 type Kind = 'expense' | 'income'
@@ -66,6 +68,19 @@ export default function AddTxnScreen() {
   const totalMinor = amountInputTotalMinor(input)
   const occurredAt = Date.now() + DAY_OFFSETS[dayOffsetIndex]! * MS_PER_DAY
 
+  // 记账时长 is measured from modal mount, not app launch: TRD-01 §1 defines
+  // the metric as 记账页曝光 → 保存成功, and folding in cold-start time would
+  // make the median unreadable. Reset after each save so a second txn in the
+  // same session is timed from when the keypad cleared.
+  const openedAtRef = useRef(Date.now())
+
+  useEffect(() => {
+    openedAtRef.current = Date.now()
+    // The FAB is currently the only route here; the field exists so the AI 输入条
+    // (Phase 0.5) and cold-start deep links stay separable in the median.
+    track(EVENTS.addOpen, { entry: 'fab' })
+  }, [])
+
   const createMutation = useMutation({
     mutationFn: async () => {
       if (!account) throw new Error('没有可用账户，先在「我的 · 账户」里建一个')
@@ -82,13 +97,27 @@ export default function AddTxnScreen() {
       })
     },
     onSuccess: async (created) => {
+      const selected = categories.find((row) => row.id === created.categoryId)
+      track(
+        EVENTS.txnSaved,
+        buildTxnParams({
+          amountMinor: created.amountMinor,
+          kind: created.kind,
+          source: created.source,
+          category: selected ? { slug: selected.slug, isSystem: selected.isSystem } : null,
+          hasNote: Boolean(created.note),
+          durationMs: Date.now() - openedAtRef.current,
+        }),
+      )
+      openedAtRef.current = Date.now()
+
       await invalidateLedger()
       setSavedMinor(created.amountMinor)
       setInput(EMPTY_AMOUNT_INPUT)
       setNote('')
     },
     onError: (error: unknown) => {
-      Alert.alert('记不进去', error instanceof Error ? error.message : '请检查输入')
+      notify('记不进去', error instanceof Error ? error.message : '请检查输入')
     },
   })
 
@@ -99,11 +128,12 @@ export default function AddTxnScreen() {
       await repo.softDeleteTxn(latest.id)
     },
     onSuccess: async () => {
+      track(EVENTS.txnUndo)
       await invalidateLedger()
       setSavedMinor(null)
     },
     onError: (error: unknown) => {
-      Alert.alert('撤销失败', error instanceof Error ? error.message : '请稍后再试')
+      notify('撤销失败', error instanceof Error ? error.message : '请稍后再试')
     },
   })
 

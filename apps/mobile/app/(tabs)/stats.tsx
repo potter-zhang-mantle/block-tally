@@ -9,6 +9,7 @@ import {
   toDonutSlices,
   type Bar,
 } from '@/components/ui'
+import { EVENTS, track } from '@/lib/analytics'
 import { currencySymbol } from '@/lib/currency'
 import { monthNumberLabel, shortMonthLabel } from '@/lib/format'
 import {
@@ -29,7 +30,8 @@ import {
   trend,
   type PeriodWindow,
 } from '@blocktally/core'
-import { useState } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -69,6 +71,14 @@ function historyWindow(
 /** §06 screen 08 — 报表. Everything reads `base_amount_minor`: one currency. */
 export default function StatsScreen() {
   const [range, setRange] = useState<Range>('month')
+
+  // Focus rather than mount: the tab stays mounted after its first visit, so a
+  // mount-only event would count one 报表 view per app launch.
+  useFocusEffect(
+    useCallback(() => {
+      track(EVENTS.reportViewed, { range })
+    }, [range]),
+  )
   const { startDay, window } = useLedgerPeriod()
 
   const settingsQuery = useSettings()
@@ -209,7 +219,7 @@ interface LegendRow {
 
 /** Keeps the donut readable by folding the long tail into a single 其他 slice. */
 function collapseTail(
-  breakdown: ReadonlyArray<{ categoryId: string; total: number; ratio: number }>,
+  breakdown: readonly { categoryId: string; total: number; ratio: number }[],
   names: ReadonlyMap<string, string>,
 ): LegendRow[] {
   const head = breakdown.slice(0, MAX_DONUT_SLICES - 1).map((row) => ({

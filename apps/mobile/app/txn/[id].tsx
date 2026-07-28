@@ -8,6 +8,8 @@ import {
   StatusBadge,
   txnBadges,
 } from '@/components/ui'
+import { notify } from '@/lib/alert'
+import { EVENTS, track } from '@/lib/analytics'
 import { currencySymbol } from '@/lib/currency'
 import { dayLabel, timeLabel } from '@/lib/format'
 import { TXN_QUERY_KEY, useAccounts, useCategories, useSettings } from '@/lib/queries'
@@ -44,12 +46,13 @@ export default function TxnDetailScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => repo.softDeleteTxn(id),
     onSuccess: async () => {
+      track(EVENTS.txnDeleted)
       await queryClient.invalidateQueries({ queryKey: TXN_QUERY_KEY })
       await queryClient.invalidateQueries({ queryKey: ['accounts'] })
       router.back()
     },
     onError: (error: unknown) => {
-      Alert.alert('删不掉', error instanceof Error ? error.message : '请稍后再试')
+      notify('删不掉', error instanceof Error ? error.message : '请稍后再试')
     },
   })
 

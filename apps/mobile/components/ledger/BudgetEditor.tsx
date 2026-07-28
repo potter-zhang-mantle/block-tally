@@ -1,7 +1,8 @@
 import { Button, ButtonRow, Chip, Field } from '@/components/ui'
+import { EVENTS, track } from '@/lib/analytics'
 import { useRepository } from '@/lib/repository-context'
 import { colors, elevation, radius, space, typography } from '@/lib/theme'
-import { formatMinor, parseDecimalToMinor } from '@blocktally/core'
+import { bucketAmount, formatMinor, parseDecimalToMinor } from '@blocktally/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -19,7 +20,7 @@ export interface BudgetEditorCategory {
 
 export interface BudgetEditorProps {
   target: BudgetEditorTarget
-  categories: ReadonlyArray<BudgetEditorCategory>
+  categories: readonly BudgetEditorCategory[]
   currencySymbol: string
   onClose: () => void
 }
@@ -51,7 +52,12 @@ export function BudgetEditor({
       const amountMinor = parseDecimalToMinor(amount)
       return repo.upsertBudget({ id: target.budgetId, categoryId, amountMinor })
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      track(EVENTS.budgetSet, {
+        scope: isOverall ? 'overall' : 'category',
+        amount_bucket: bucketAmount(saved.amountMinor),
+        is_new: !target.budgetId,
+      })
       await queryClient.invalidateQueries({ queryKey: ['budgets'] })
       onClose()
     },
