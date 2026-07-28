@@ -7,19 +7,13 @@ import { account, category, settings, schema } from './schema'
 /** Better-sqlite3 in tests; Expo drizzle instance is structurally compatible. */
 export type AppDatabase = BetterSQLite3Database<typeof schema>
 
-export async function seedIfEmpty(db: AppDatabase): Promise<void> {
-  const existing = await db.select().from(settings).where(eq(settings.id, 1)).limit(1)
-  if (existing.length > 0) return
-
-  const ts = nowMs()
-  await db.insert(settings).values({
-    id: 1,
-    baseCurrency: 'CNY',
-    startDay: 1,
-    edition: 'cn',
-    json: null,
-  })
-
+/**
+ * Writes the default account and the preset categories.
+ *
+ * Separate from `seedIfEmpty` because a ledger reset needs them re-created
+ * while `settings` — currency, payday — stays exactly as the user left it.
+ */
+export async function seedDefaults(db: AppDatabase, ts: number = nowMs()): Promise<void> {
   await db.insert(account).values({
     id: createId(),
     name: '现金',
@@ -49,4 +43,20 @@ export async function seedIfEmpty(db: AppDatabase): Promise<void> {
       deletedAt: null,
     })
   }
+}
+
+export async function seedIfEmpty(db: AppDatabase): Promise<void> {
+  const existing = await db.select().from(settings).where(eq(settings.id, 1)).limit(1)
+  if (existing.length > 0) return
+
+  const ts = nowMs()
+  await db.insert(settings).values({
+    id: 1,
+    baseCurrency: 'CNY',
+    startDay: 1,
+    edition: 'cn',
+    json: null,
+  })
+
+  await seedDefaults(db, ts)
 }
