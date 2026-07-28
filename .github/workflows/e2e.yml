@@ -2,9 +2,16 @@ name: e2e
 
 # TRD-15 §3: E2E runs after merge to main and nightly, not on every PR — a
 # native build plus an emulator boot costs ~20 minutes and would stall reviews.
+#
+# The one exception is a PR that touches the E2E setup itself: a broken flow or
+# workflow should fail in review, not overnight on main.
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - '.maestro/**'
+      - '.github/workflows/e2e.yml'
   schedule:
     - cron: '0 18 * * *' # 02:00 CST
   workflow_dispatch:
