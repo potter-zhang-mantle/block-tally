@@ -1,0 +1,60 @@
+{
+  "cli": {
+    "version": ">= 5.9.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "22.16.0",
+      "ios": { "resourceClass": "m-medium" },
+      "android": { "image": "latest" }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_EDITION": "cn" }
+    },
+    "preview-cn": {
+      "extends": "base",
+      "distribution": "internal",
+      "channel": "preview-cn",
+      "env": { "EXPO_PUBLIC_EDITION": "cn" },
+      "ios": { "simulator": false },
+      "android": { "buildType": "apk" }
+    },
+    "preview-global": {
+      "extends": "base",
+      "distribution": "internal",
+      "channel": "preview-global",
+      "env": { "EXPO_PUBLIC_EDITION": "global" },
+      "ios": { "simulator": false },
+      "android": { "buildType": "apk" }
+    },
+    "production-cn": {
+      "extends": "base",
+      "distribution": "store",
+      "channel": "production-cn",
+      "env": { "EXPO_PUBLIC_EDITION": "cn" },
+      "android": { "buildType": "app-bundle" }
+    },
+    "production-global": {
+      "extends": "base",
+      "distribution": "store",
+      "channel": "production-global",
+      "env": { "EXPO_PUBLIC_EDITION": "global" },
+      "android": { "buildType": "app-bundle" }
+    },
+    "e2e-cn": {
+      "extends": "base",
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_EDITION": "cn" },
+      "ios": { "simulator": true },
+      "android": { "buildType": "apk" }
+    }
+  },
+  "submit": {
+    "production-cn": {},
+    "production-global": {}
+  }
+}
