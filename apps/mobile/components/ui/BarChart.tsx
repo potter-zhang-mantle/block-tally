@@ -10,7 +10,7 @@ export interface Bar {
 }
 
 export interface BarChartProps {
-  bars: ReadonlyArray<Bar>
+  bars: readonly Bar[]
   height?: number
 }
 

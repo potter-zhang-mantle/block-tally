@@ -7,7 +7,7 @@ export interface SegmentedOption<T extends string> {
 }
 
 export interface SegmentedProps<T extends string> {
-  options: ReadonlyArray<SegmentedOption<T>>
+  options: readonly SegmentedOption<T>[]
   value: T
   onChange: (value: T) => void
   /** Hug the content instead of filling the row — used in the add-txn header. */

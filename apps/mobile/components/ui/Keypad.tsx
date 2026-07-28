@@ -65,6 +65,7 @@ export function Keypad({
         </View>
 
         <Pressable
+          testID="keypad-save"
           accessibilityRole="button"
           accessibilityLabel={saveLabel}
           accessibilityState={{ disabled: saveDisabled }}
@@ -89,7 +90,7 @@ function DigitRow({
   keys,
   onKey,
 }: {
-  keys: ReadonlyArray<AmountKey>
+  keys: readonly AmountKey[]
   onKey: (key: AmountKey) => void
 }) {
   return (
@@ -111,6 +112,7 @@ interface PadKeyProps {
 function PadKey({ label, a11yLabel, variant, onPress }: PadKeyProps) {
   return (
     <Pressable
+      testID={`keypad-key-${a11yLabel}`}
       accessibilityRole="button"
       accessibilityLabel={a11yLabel}
       onPress={onPress}
