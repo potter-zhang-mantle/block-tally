@@ -1,0 +1,52 @@
+# 必测流 1（TRD-15 §2）：记一笔 → 列表可见 → 报表数字变化。
+# 这是 Phase 0 的核心写路径；它断的时候产品就没有价值了。
+appId: ${APP_ID}
+name: 记一笔并在列表与报表中可见
+---
+- clearState
+- launchApp
+
+# 首启的使用统计告知（PIPL）。首次运行才出现，所以设为可选。
+- runFlow:
+    when:
+      visible: '关于使用统计'
+    commands:
+      - tapOn: '好'
+
+- assertVisible:
+    id: 'tab-add'
+
+# 记一笔 23.50 —— 金额优先路径：输金额 → 保存（分类默认选中第一个）。
+- tapOn:
+    id: 'tab-add'
+- assertVisible:
+    id: 'keypad-key-2'
+- tapOn:
+    id: 'keypad-key-2'
+- tapOn:
+    id: 'keypad-key-3'
+- tapOn:
+    id: 'keypad-key-小数点'
+- tapOn:
+    id: 'keypad-key-5'
+- tapOn:
+    id: 'keypad-key-0'
+- tapOn:
+    id: 'keypad-save'
+
+# 保存后停在记账页并出现撤销条，说明写入成功。
+- assertVisible: '撤销'
+
+# 回到账本，这笔应该在列表里。
+- tapOn: '取消'
+- assertVisible:
+    id: 'txn-row'
+- assertVisible: '23.50'
+
+# 报表口径必须跟着变：环形图中心是本月支出合计（取整显示）。
+# id + text 组合断言，避免匹配到页面上别处的 23。
+- tapOn:
+    id: 'tab-stats'
+- assertVisible:
+    id: 'donut-center-label'
+    text: '23'

@@ -22,5 +22,62 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify better-sqlite3 native binding
         run: node -e "require('better-sqlite3'); console.log('better-sqlite3 ok')"
-      - run: pnpm test
+      - run: pnpm lint
       - run: pnpm typecheck
+      # Fails the build when any package drops below the 80% gate configured
+      # in its vitest.config.ts.
+      - run: pnpm test
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            packages/*/coverage/lcov.info
+            apps/*/coverage/lcov.info
+          if-no-files-found: warn
+
+  # ADR-004 §4 — the CN artifact must contain no chain code, and CI is where
+  # that becomes provable rather than asserted.
+  build-cn:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Export CN bundle
+        run: pnpm build:cn
+      - name: Scan CN bundle for chain symbols
+        run: pnpm scan:cn
+      - name: Upload CN bundle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cn-bundle
+          path: apps/mobile/dist-cn
+          retention-days: 7
+
+  # Reverse smoke test: proves the resolver did not stub out Global too. Without
+  # this a broken resolveRequest would make build-cn pass for the wrong reason.
+  build-global:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Export Global bundle
+        run: pnpm build:global
+      - name: Verify chain package is present
+        run: pnpm scan:global

@@ -1,0 +1,37 @@
+# 导出走到系统分享面板（TRD-01 §5：导出永远免费）。
+#
+# 断言止于分享面板打开——文件内容的校验在 `export-format.test.ts` 里做，
+# 单测能读到字节，Maestro 读不到；用 E2E 去猜文件内容只会得到脆弱的断言。
+appId: ${APP_ID}
+name: 导出 JSON 走到分享面板
+---
+- clearState
+- launchApp
+- runFlow:
+    when:
+      visible: '关于使用统计'
+    commands:
+      - tapOn: '好'
+
+# 先记一笔，导出空账本说明不了问题。
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'keypad-key-8'
+- tapOn:
+    id: 'keypad-key-8'
+- tapOn:
+    id: 'keypad-save'
+- tapOn: '取消'
+
+- tapOn:
+    id: 'tab-settings'
+- assertVisible: '导出 JSON（含全部字段）'
+- tapOn: '导出 JSON（含全部字段）'
+
+# 明文警告必须出现在导出之前。
+- assertVisible: '导出文件是明文，包含全部账目。请妥善保管，不要传到不可信的位置。'
+- tapOn: '继续导出'
+
+# 系统分享面板由 OS 渲染，用取消关掉即可。
+- assertVisible: '已导出'

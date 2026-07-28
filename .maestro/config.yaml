@@ -1,0 +1,11 @@
+# Maestro suite config (TRD-15 §2 必测清单).
+#
+# Flows are numbered by dependency order, but each one clears app state first,
+# so they can also run individually and in any order.
+flows:
+  - '*.yaml'
+
+# Kept out of the suite: `config.yaml` itself is not a flow.
+includeTags: []
+excludeTags:
+  - manual
