@@ -19,7 +19,7 @@ on:
 jobs:
   maestro-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       EXPO_PUBLIC_EDITION: cn
       APP_ID: com.blocktally.cn
@@ -45,9 +45,13 @@ jobs:
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install
 
-      - name: Build debug APK
+      # Release, not debug: a debug APK loads its JS bundle from a Metro dev
+      # server, which does not exist on CI — the app would start with no JS and
+      # every selector would miss. Release embeds the bundle, and Expo's
+      # template signs it with the debug keystore, so it installs fine here.
+      - name: Build release APK
         working-directory: apps/mobile/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Install Maestro
         run: |
@@ -69,7 +73,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             maestro test .maestro --format junit --output maestro-report.xml -e APP_ID=$APP_ID
 
       # Screenshots and the recording are the only way to diagnose a flow that
