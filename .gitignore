@@ -7,3 +7,6 @@ dist
 apps/mobile/ios
 apps/mobile/android
 coverage
+dist-cn
+dist-global
+dist-broken
