@@ -21,6 +21,28 @@ export function useCategories(kind?: 'expense' | 'income') {
   })
 }
 
+/** Includes hidden rows — 分类管理 needs to show and restore them. */
+export function useCategoriesIncludingHidden() {
+  const repo = useRepository()
+  return useQuery({
+    queryKey: ['categories', 'all-including-hidden'],
+    queryFn: () => repo.listCategoriesIncludingHidden(),
+  })
+}
+
+/**
+ * How many txns reference a category. Drives whether 删除 is offered at all;
+ * the repository rejects it regardless, this just avoids a doomed button.
+ */
+export function useCategoryCount(categoryId: string | null) {
+  const repo = useRepository()
+  return useQuery({
+    queryKey: ['categories', 'usage', categoryId],
+    queryFn: () => (categoryId ? repo.countTxnsForCategory(categoryId) : 0),
+    enabled: categoryId !== null,
+  })
+}
+
 export function useAccounts() {
   const repo = useRepository()
   return useQuery({ queryKey: ['accounts'], queryFn: () => repo.listAccounts() })

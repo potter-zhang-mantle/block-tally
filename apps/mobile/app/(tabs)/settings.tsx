@@ -238,7 +238,12 @@ export default function ProfileScreen() {
             value={`${accountsQuery.data?.length ?? 0} 个`}
             onPress={() => router.push('/accounts')}
           />
-          <ListRow label="分类管理" value={`${categoriesQuery.data?.length ?? 0} 个`} />
+          <ListRow
+            testID="row-categories"
+            label="分类管理"
+            value={`${categoriesQuery.data?.length ?? 0} 个`}
+            onPress={() => router.push('/categories')}
+          />
           <ListRow label="本位币" value={settingsQuery.data?.baseCurrency ?? 'CNY'} />
           <ListRow label="记账月起始日" value={`每月 ${startDay} 日`} />
         </ListGroup>
