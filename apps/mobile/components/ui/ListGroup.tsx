@@ -54,6 +54,8 @@ export interface ListRowProps {
   trailing?: ReactNode
   destructive?: boolean
   onPress?: () => void
+  /** Stable hook for E2E. Prefer this over matching the Chinese label. */
+  testID?: string
 }
 
 export function ListRow({
@@ -63,6 +65,7 @@ export function ListRow({
   trailing,
   destructive = false,
   onPress,
+  testID,
 }: ListRowProps) {
   const content = (
     <>
@@ -76,10 +79,11 @@ export function ListRow({
     </>
   )
 
-  if (!onPress) return <View style={styles.row}>{content}</View>
+  if (!onPress) return <View testID={testID} style={styles.row}>{content}</View>
 
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={value ? `${label} ${value}` : label}
       onPress={onPress}

@@ -25,7 +25,8 @@ name: 清空本机账本
 
 - tapOn:
     id: 'tab-settings'
-- tapOn: '清空本机账本'
+- tapOn:
+    id: 'row-clear-ledger'
 
 # 第一级：说明后果 + 指向导出。
 - assertVisible: '我已备份，继续'

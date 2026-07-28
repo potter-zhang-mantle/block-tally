@@ -59,9 +59,9 @@ export default function ProfileScreen() {
               try {
                 const uri = await run()
                 track(EVENTS.exportDone, { format: kind })
-                Alert.alert('已导出', uri)
+                notify('已导出', uri)
               } catch (error: unknown) {
-                Alert.alert('导出失败', error instanceof Error ? error.message : '未知错误')
+                notify('导出失败', error instanceof Error ? error.message : '未知错误')
               } finally {
                 setBusy(false)
               }
@@ -101,12 +101,9 @@ export default function ProfileScreen() {
                 try {
                   const summary = await applyRestore(picked.backup)
                   await queryClient.invalidateQueries()
-                  Alert.alert('恢复完成', `已恢复 ${summary.transactions} 笔账目。`)
+                  notify('恢复完成', `已恢复 ${summary.transactions} 笔账目。`)
                 } catch (error: unknown) {
-                  Alert.alert(
-                    '恢复失败',
-                    error instanceof Error ? error.message : '未知错误',
-                  )
+                  notify('恢复失败', error instanceof Error ? error.message : '未知错误')
                 } finally {
                   setBusy(false)
                 }
@@ -154,9 +151,9 @@ export default function ProfileScreen() {
             try {
               await clearLedger()
               await queryClient.invalidateQueries()
-              Alert.alert('已清空', '账本已回到初始状态，分类和默认账户已重建。')
+              notify('已清空', '账本已回到初始状态，分类和默认账户已重建。')
             } catch (error: unknown) {
-              Alert.alert('清空失败', error instanceof Error ? error.message : '未知错误')
+              notify('清空失败', error instanceof Error ? error.message : '未知错误')
             } finally {
               setBusy(false)
             }
@@ -199,6 +196,7 @@ export default function ProfileScreen() {
 
         <ListGroup>
           <ListRow
+            testID="row-export-csv"
             label="导出 CSV"
             value="免费 · 无限制"
             valueTone="accent"
@@ -209,6 +207,7 @@ export default function ProfileScreen() {
             }
           />
           <ListRow
+            testID="row-export-json"
             label="导出 JSON（含全部字段）"
             value="免费"
             valueTone="accent"
@@ -219,6 +218,7 @@ export default function ProfileScreen() {
             }
           />
           <ListRow
+            testID="row-restore"
             label="从 JSON 备份恢复"
             value={canRestore ? '换机用' : '账本非空'}
             onPress={() => {
@@ -258,6 +258,7 @@ export default function ProfileScreen() {
             }
           />
           <ListRow
+            testID="row-clear-ledger"
             label="清空本机账本"
             destructive
             onPress={() => (busy ? undefined : handleClearLedger())}
@@ -266,6 +267,7 @@ export default function ProfileScreen() {
 
         <ListGroup>
           <ListRow
+            testID="row-analytics"
             label="使用统计"
             value={analyticsOn ? '已开启' : '已关闭'}
             trailing={
@@ -278,7 +280,8 @@ export default function ProfileScreen() {
           />
           {analyticsOn ? (
             <ListRow
-              label="导出诊断数据"
+              testID="row-export-diagnostics"
+            label="导出诊断数据"
               value="仅统计，无账目"
               onPress={() =>
                 busy
