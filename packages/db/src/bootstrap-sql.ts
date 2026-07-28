@@ -81,6 +81,17 @@ CREATE TABLE IF NOT EXISTS oplog (
   synced_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS event (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  session_id TEXT NOT NULL,
+  params TEXT,
+  flushed_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_event_ts ON event(ts DESC);
+
 CREATE TABLE IF NOT EXISTS settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   base_currency TEXT NOT NULL DEFAULT 'CNY',
