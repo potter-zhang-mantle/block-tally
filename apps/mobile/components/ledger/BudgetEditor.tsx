@@ -5,7 +5,7 @@ import { colors, elevation, radius, space, typography } from '@/lib/theme'
 import { bucketAmount, formatMinor, parseDecimalToMinor } from '@blocktally/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 export interface BudgetEditorTarget {
   budgetId?: string
@@ -83,6 +83,11 @@ export function BudgetEditor({
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} accessibilityLabel="关闭" onPress={onClose} />
+      <KeyboardAvoidingView
+        // The sheet sits at the bottom; without this the software keyboard
+        // covers the 保存 button entirely and the sheet becomes unusable.
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <View style={styles.sheet}>
         <View style={styles.grabber} />
         <Text style={styles.title}>{isOverall ? '本期总预算' : '分类预算'}</Text>
@@ -145,6 +150,7 @@ export function BudgetEditor({
           />
         </ButtonRow>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

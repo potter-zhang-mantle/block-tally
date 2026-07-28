@@ -22,6 +22,8 @@ export interface FieldProps {
   maxLength?: number
   /** Validation message; turns the border red and is announced to a11y. */
   error?: string
+  /** Stable hook for E2E. Prefer this over matching the Chinese label. */
+  testID?: string
   style?: StyleProp<ViewStyle>
 }
 
@@ -35,6 +37,7 @@ export function Field({
   numeric = false,
   maxLength,
   error,
+  testID,
   style,
 }: FieldProps) {
   const [focused, setFocused] = useState(false)
@@ -43,6 +46,7 @@ export function Field({
     <View style={[styles.field, style]}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        testID={testID}
         accessibilityLabel={label}
         accessibilityHint={error}
         value={value}
