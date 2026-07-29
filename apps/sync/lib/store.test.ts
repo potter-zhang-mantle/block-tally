@@ -1,9 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET as healthGet } from '../app/api/health/route'
 import { POST as telemetryPost } from '../app/api/telemetry/route'
 import { authorizeTelemetryRequest } from './auth'
+import { createNeonTelemetryStore } from './neon-store'
 import { createRateLimiter, getTelemetryRateLimiter } from './rate-limit'
-import { createMemoryTelemetryStore, getTelemetryStore, setTelemetryStore } from './store'
+import type { SqlClient } from './sql'
+import {
+  createMemoryTelemetryStore,
+  createTelemetryStoreFromEnv,
+  getTelemetryStore,
+  resetTelemetryStore,
+  setTelemetryStore,
+} from './store'
 
 describe('MemoryTelemetryStore', () => {
   it('accepts new events and counts duplicates by id', async () => {
@@ -18,8 +26,93 @@ describe('MemoryTelemetryStore', () => {
 
     expect(await store.ingest('d1', [event])).toEqual({ accepted: 1, duplicates: 0 })
     expect(await store.ingest('d1', [event])).toEqual({ accepted: 0, duplicates: 1 })
-    expect(store.count()).toBe(1)
-    expect(store.get('e1')?.deviceId).toBe('d1')
+    expect(await store.count()).toBe(1)
+    expect((await store.get('e1'))?.deviceId).toBe('d1')
+  })
+})
+
+describe('createNeonTelemetryStore', () => {
+  function makeFakeSql() {
+    const rows = new Map<string, Record<string, unknown>>()
+    const query = vi.fn(async (text: string, params: unknown[] = []) => {
+      if (text.startsWith('CREATE')) return []
+      if (text.includes('ON CONFLICT')) {
+        const id = String(params[0])
+        if (rows.has(id)) return []
+        rows.set(id, {
+          id,
+          device_id: params[1],
+          name: params[2],
+          ts: params[3],
+          session_id: params[4],
+          params: params[5] ? JSON.parse(String(params[5])) : null,
+          ingested_at: new Date('2026-01-01T00:00:00Z'),
+        })
+        return [{ id }]
+      }
+      if (text.includes('WHERE id =')) {
+        const row = rows.get(String(params[0]))
+        return row ? [row] : []
+      }
+      if (text.includes('count(*)')) return [{ total: rows.size }]
+      if (text.startsWith('DELETE')) {
+        rows.clear()
+        return []
+      }
+      return []
+    })
+    return { query } as unknown as SqlClient & { query: typeof query }
+  }
+
+  it('inserts via SQL and treats conflicts as duplicates', async () => {
+    const sql = makeFakeSql()
+    const store = createNeonTelemetryStore(sql)
+    const event = {
+      id: 'e1',
+      name: 'txn_saved',
+      ts: 10,
+      session_id: 's',
+      params: { amount_bucket: 'lt10' },
+    }
+
+    expect(await store.ingest('device-1', [event])).toEqual({ accepted: 1, duplicates: 0 })
+    expect(await store.ingest('device-1', [event])).toEqual({ accepted: 0, duplicates: 1 })
+    expect(await store.count()).toBe(1)
+
+    const stored = await store.get('e1')
+    expect(stored?.deviceId).toBe('device-1')
+    expect(stored?.event.params).toEqual({ amount_bucket: 'lt10' })
+  })
+
+  it('no-ops an empty batch and supports clear', async () => {
+    const sql = makeFakeSql()
+    const store = createNeonTelemetryStore(sql)
+    expect(await store.ingest('d', [])).toEqual({ accepted: 0, duplicates: 0 })
+    await store.ingest('d', [{ id: 'x', name: 'app_open', ts: 1, session_id: 's' }])
+    await store.clear()
+    expect(await store.count()).toBe(0)
+    expect(await store.get('missing')).toBeUndefined()
+  })
+
+  it('accepts a connection string and reports kind neon', () => {
+    const store = createNeonTelemetryStore('postgresql://user:pass@ep-x.neon.tech/neondb')
+    expect(store.kind).toBe('neon')
+  })
+})
+
+describe('createTelemetryStoreFromEnv', () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL
+    resetTelemetryStore()
+  })
+
+  it('uses memory when DATABASE_URL is unset', () => {
+    expect(createTelemetryStoreFromEnv().kind).toBe('memory')
+  })
+
+  it('uses neon when DATABASE_URL is set', () => {
+    process.env.DATABASE_URL = 'postgresql://user:pass@ep-x.neon.tech/neondb'
+    expect(createTelemetryStoreFromEnv().kind).toBe('neon')
   })
 })
 
@@ -98,7 +191,7 @@ describe('POST /api/telemetry', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ accepted: 1, duplicates: 0 })
-    expect(getTelemetryStore().get('evt-1')?.event.params).toEqual({
+    expect((await getTelemetryStore().get('evt-1'))?.event.params).toEqual({
       amount_bucket: 'lt10',
     })
   })
@@ -141,9 +234,17 @@ describe('POST /api/telemetry', () => {
 })
 
 describe('GET /api/health', () => {
-  it('returns ok', async () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL
+  })
+
+  it('returns ok and storage mode', async () => {
     const res = await healthGet()
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, service: 'blocktally-sync' })
+    expect(await res.json()).toEqual({
+      ok: true,
+      service: 'blocktally-sync',
+      storage: 'memory',
+    })
   })
 })

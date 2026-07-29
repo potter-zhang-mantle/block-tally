@@ -4,6 +4,8 @@
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "dev": "pnpm --filter @blocktally/mobile start",
+    "dev:sync": "pnpm --filter @blocktally/sync dev",
+    "dev:telemetry": "EXPO_PUBLIC_SYNC_URL=http://localhost:3000 pnpm --filter @blocktally/mobile start",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",

@@ -24,5 +24,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'rate limit exceeded' }, { status: 429 })
 
   const result = await getTelemetryStore().ingest(batch.device_id, batch.events)
+  // Local debugging: watch the sync terminal, not Metro.
+  console.warn(
+    `[telemetry] device=${batch.device_id.slice(0, 8)}… events=${batch.events.length} accepted=${result.accepted} duplicates=${result.duplicates}`,
+  )
   return NextResponse.json(result)
 }
