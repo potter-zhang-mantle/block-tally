@@ -2,6 +2,7 @@ import type { AppServices } from '@/lib/db'
 import {
   bindFlushContext,
   flushPendingEvents,
+  scheduleFlush,
   setFlushEnabled,
 } from '@/lib/telemetry-flush'
 import { bucketAmount, categoryLabel } from '@blocktally/core'
@@ -95,6 +96,7 @@ export function track(name: EventName, params?: EventParams): void {
 
   log
     .log({ name, sessionId, params })
+    .then(() => scheduleFlush())
     .catch((error: unknown) => reportFailure(`log:${name}`, error))
 }
 

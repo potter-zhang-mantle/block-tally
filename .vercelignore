@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.turbo
+**/.turbo
+coverage
+**/coverage
+.expo
+**/.expo
+.next
+**/.next
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/dist-cn
+apps/mobile/dist-global
+**/*.tsbuildinfo
+.git

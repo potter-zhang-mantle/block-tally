@@ -3,6 +3,12 @@ node_modules
 dist
 .expo
 .next
+.env
+.env.local
+.env.*.local
+!.env.example
+!.apps/sync/.env.example
+*.tsbuildinfo
 *.log
 .DS_Store
 apps/mobile/ios
@@ -11,3 +17,4 @@ coverage
 dist-cn
 dist-global
 dist-broken
+.vercel

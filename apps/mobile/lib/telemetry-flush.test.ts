@@ -198,4 +198,12 @@ describe('flushPendingEvents', () => {
 
     expect(auth).toBe('Bearer secret')
   })
+
+  it('scheduleFlush is a no-op without EXPO_PUBLIC_SYNC_URL', async () => {
+    const { bindFlushContext, scheduleFlush } = await loadFlush()
+    const { events, prefs } = makeFlushServices([])
+    bindFlushContext({ events, prefs, enabled: true })
+    // Must not leave a dangling timer that keeps vitest alive.
+    scheduleFlush()
+  })
 })

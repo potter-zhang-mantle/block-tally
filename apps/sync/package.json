@@ -2,15 +2,18 @@
   "name": "@blocktally/sync",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --coverage"
+    "test": "vitest run --coverage",
+    "db:migrate": "node ./scripts/migrate.mjs"
   },
   "dependencies": {
     "@blocktally/core": "workspace:*",
+    "@neondatabase/serverless": "^1.0.1",
     "next": "^15.5.2",
     "react": "19.2.3",
     "react-dom": "19.2.3"
