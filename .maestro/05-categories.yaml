@@ -29,6 +29,13 @@ name: 分类管理
 - tapOn:
     id: 'row-categories'
 
+# 用收入类型建：收入预设只有 3 个，新建的第 4 个在记账页宫格首屏必然可见。
+# 支出侧有 10 个预设，新分类要横向滚过去才看得到——而 Maestro 的横向滚动手势
+# 在 Android 上不生效（iOS 通过、Android 挂在这一步）。换个不依赖滚动的场景，
+# 验证的语义不变。
+- tapOn:
+    id: 'segmented-income'
+
 # 新建一个自定义分类。
 - tapOn:
     id: 'category-add'
@@ -54,12 +61,10 @@ name: 分类管理
 - launchApp
 - tapOn:
     id: 'tab-add'
-# 宫格是横向滚动的，新分类排在预设之后（Phase 0 按 sortOrder；按使用频次
-# 动态排序是 Phase 0.5 的事），所以要横向滚过去。
-- scrollUntilVisible:
-    element:
-      id: 'picker-category-宠物'
-    direction: RIGHT
+- tapOn:
+    id: 'segmented-income'
+- assertVisible:
+    id: 'picker-category-宠物'
 - tapOn: '取消'
 
 # 未被引用的自定义分类可以删除。
@@ -71,6 +76,8 @@ name: 分类管理
     direction: DOWN
 - tapOn:
     id: 'row-categories'
+- tapOn:
+    id: 'segmented-income'
 - scrollUntilVisible:
     element:
       id: 'category-row-宠物'
@@ -84,7 +91,9 @@ name: 分类管理
 - assertNotVisible:
     id: 'category-row-宠物'
 
-# 预设分类：可以隐藏，但不给删除按钮。
+# 预设分类：可以隐藏，但不给删除按钮。（餐饮 是支出侧的预设）
+- tapOn:
+    id: 'segmented-expense'
 - tapOn:
     id: 'category-row-餐饮'
 - assertNotVisible:

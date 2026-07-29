@@ -85,6 +85,6 @@ jobs:
           name: maestro-artifacts
           path: |
             maestro-report.xml
-            ~/.maestro/tests/**
+            /home/runner/.maestro/tests/**
           if-no-files-found: warn
           retention-days: 14

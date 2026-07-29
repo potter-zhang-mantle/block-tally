@@ -33,6 +33,7 @@ export function Segmented<T extends string>({
         const selected = option.value === value
         return (
           <Pressable
+            testID={`segmented-${String(option.value)}`}
             key={option.value}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
