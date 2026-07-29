@@ -55,11 +55,11 @@
 
 ## 3. 本地库加密决策
 
-**推荐：expo-sqlite 启用 SQLCipher（config plugin），第一天启用。**
+**已启用：expo-sqlite + SQLCipher（config plugin）。** 实现见 `apps/mobile/lib/db.ts` / `lib/db-key.ts`；[ADR-009](adr/ADR-009-sqlcipher-deferred.md) 暂缓例外已关闭。
 库密钥：随机 32B，`expo-secure-store` 存放（iOS Keychain / Android Keystore，硬件级）。
 一句话理由：隐私事故零容忍，成本仅一次配置；「设备落入他人之手」必须在防线内。
 被否：不加密（root/越狱下系统沙箱失效，与品牌承诺冲突）；op-sqlite + SQLCipher（性能更强但偏离 Expo managed 生态，列为性能逃生舱备选）。
-注意：SQLCipher 密钥 ≠ MK——前者保护本地文件，后者保护同步密文；互不派生。
+注意：SQLCipher 密钥 ≠ MK——前者保护本地文件，后者保护同步密文；互不派生。须 development / EAS build（Expo Go 不支持）。
 
 ## 4. 导出安全
 

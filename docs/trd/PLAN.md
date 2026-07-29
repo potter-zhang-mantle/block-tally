@@ -65,7 +65,7 @@
 | ADR-006 | 账号体系：magic link 首发（已拍板） | ✅ |
 | ADR-007 | 国内 LLM：千问主 + DeepSeek 备（已拍板） | ✅ |
 | ADR-008 | 共享账本共识：乐观提交 + 挑战期（否：逐笔多签） | ✅ |
-| ADR-009 | Phase 0 MVP 暂缓 SQLCipher（内测前必须落地） | ✅ |
+| ADR-009 | Phase 0 MVP 暂缓 SQLCipher → **Superseded**（已落地） | ✅ |
 
 不单独立 ADR、在横切文档内以「推荐/被否」记录的决策：AI 调用路径=服务端代理（12 号）、语音输入=系统键盘听写（12 号）、同步后端存储=Neon Postgres（11 号）、本地库加密=SQLCipher（14 号）、订阅基础设施=RevenueCat（02 号）、本位币=单一可改（10 号）。
 

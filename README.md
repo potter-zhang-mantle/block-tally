@@ -7,8 +7,26 @@ Expo SDK **57**（开工日锁定）。
 ```bash
 pnpm install
 pnpm test
+```
+
+本地库已启用 **SQLCipher**（密钥在 SecureStore）。**不能用 Expo Go**——需 custom dev client：
+
+```bash
+# 本机原生（首次或改了原生插件后）
+pnpm --filter @blocktally/mobile exec expo prebuild
+pnpm --filter @blocktally/mobile ios      # 或 android
+
+# 或 EAS development 包
+pnpm --filter @blocktally/mobile exec eas build --profile development --platform ios
+```
+
+仅改 JS 时可用已装好的 dev client + Metro：
+
+```bash
 pnpm --filter @blocktally/mobile start
 ```
+
+验证清单：记账 → 杀进程再开数据仍在；设备上 `blocktally.db` 文件头**不是**明文 `SQLite format 3`。
 
 ### 埋点上报（本地联调）
 
@@ -110,13 +128,12 @@ EXPO_PUBLIC_TELEMETRY_TOKEN=<与 Vercel 的 TELEMETRY_INGEST_TOKEN 相同>
 - 预算：总预算（还能花 / 日均可花）+ 分类预算增删改
 - 账户：净资产聚合、资金 / 信用分组
 - 我的：「你的数据现在在哪」、JSON / CSV 全量导出（永久免费、不带锁）
-- 本地 SQLite（expo-sqlite）+ oplog 追加写路径（txn 与 budget 变更均入链）
+- 本地 SQLite（expo-sqlite + **SQLCipher**，密钥存 SecureStore）+ oplog 追加写路径（txn 与 budget 变更均入链）
 - 匿名埋点本地队列 + `apps/sync` `/api/telemetry` 冲洗（可选 Neon 持久化）
 - CN 构建使用 `@blocktally/chain-stub`
 
 ## 尚未做（按 TRD 后续周）
 
-- SQLCipher 全库加密（见 [ADR-009](docs/trd/adr/ADR-009-sqlcipher-deferred.md)：MVP 暂缓，内测前必须落地）
 - 埋点看板 UI（生产 sync 已上 Vercel；Neon 持久化待接 `DATABASE_URL`）
 - 设计稿中依赖后续能力的界面：Onboarding、AI 一句话记账、账单 CSV 导入确认、订阅付费墙、
   Global 深色版 / Wallet import / 链上语义化
