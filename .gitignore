@@ -2,6 +2,7 @@ node_modules
 .turbo
 dist
 .expo
+.next
 *.log
 .DS_Store
 apps/mobile/ios

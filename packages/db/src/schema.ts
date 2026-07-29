@@ -79,9 +79,8 @@ export const oplog = sqliteTable('oplog', {
 
 /**
  * Local-only telemetry queue (TRD-01 §1). Deliberately outside the oplog and
- * the export snapshot: these rows never sync, never enter the hash chain and
- * are not part of the user's ledger. `flushedAt` is reserved for Phase 0.5,
- * when the sync service gains an ingest endpoint.
+ * the export snapshot: these rows never enter the ledger hash chain.
+ * `flushedAt` marks successful upload to apps/sync `/api/telemetry`.
  */
 export const event = sqliteTable('event', {
   id: text('id').primaryKey(),

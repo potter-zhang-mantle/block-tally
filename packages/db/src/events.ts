@@ -1,4 +1,4 @@
-import { desc, lt, sql } from 'drizzle-orm'
+import { and, asc, desc, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { createId, nowMs } from './id'
 import { event } from './schema'
 import type { AppDatabase } from './seed'
@@ -18,6 +18,13 @@ export interface EventLog {
   log: (input: LogEventInput) => Promise<void>
   /** Newest first. Used by the diagnostics export in 设置. */
   list: (limit?: number) => Promise<AnalyticsEventRow[]>
+  /**
+   * Oldest first, only rows never sent to the ingest endpoint. The flush
+   * path uploads these and then calls `markFlushed`.
+   */
+  listUnflushed: (limit?: number) => Promise<AnalyticsEventRow[]>
+  /** Marks a batch as uploaded. Empty `ids` is a no-op. */
+  markFlushed: (ids: readonly string[], at?: number) => Promise<void>
   /** Deletes events older than `cutoffMs`. Returns how many were removed. */
   prune: (cutoffMs: number) => Promise<number>
   clear: () => Promise<void>
@@ -25,6 +32,7 @@ export interface EventLog {
 }
 
 const DEFAULT_LIST_LIMIT = 500
+const DEFAULT_FLUSH_BATCH = 100
 
 /**
  * Telemetry storage, kept separate from `LedgerRepository` on purpose: writes
@@ -46,6 +54,23 @@ export function createEventLog(db: AppDatabase): EventLog {
 
     async list(limit = DEFAULT_LIST_LIMIT) {
       return db.select().from(event).orderBy(desc(event.ts)).limit(limit)
+    },
+
+    async listUnflushed(limit = DEFAULT_FLUSH_BATCH) {
+      return db
+        .select()
+        .from(event)
+        .where(isNull(event.flushedAt))
+        .orderBy(asc(event.ts))
+        .limit(limit)
+    },
+
+    async markFlushed(ids, at = nowMs()) {
+      if (ids.length === 0) return
+      await db
+        .update(event)
+        .set({ flushedAt: at })
+        .where(and(inArray(event.id, [...ids]), isNull(event.flushedAt)))
     },
 
     async prune(cutoffMs) {

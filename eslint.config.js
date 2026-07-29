@@ -14,9 +14,11 @@ module.exports = tseslint.config(
       '**/dist-cn/**',
       '**/dist-global/**',
       '**/.expo/**',
+      '**/.next/**',
       '**/coverage/**',
       '**/.turbo/**',
       'apps/mobile/expo-env.d.ts',
+      'apps/sync/next-env.d.ts',
     ],
   },
 

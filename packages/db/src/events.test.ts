@@ -98,4 +98,43 @@ describe('createEventLog', () => {
 
     expect(await events.count()).toBe(2)
   })
+
+  it('lists unflushed events oldest first', async () => {
+    await events.log({ name: 'first', sessionId: 's1', at: 1_000 })
+    await events.log({ name: 'second', sessionId: 's1', at: 2_000 })
+    await events.log({ name: 'third', sessionId: 's1', at: 3_000 })
+
+    const rows = await events.listUnflushed(2)
+    expect(rows.map((row) => row.name)).toEqual(['first', 'second'])
+  })
+
+  it('excludes flushed rows from listUnflushed', async () => {
+    await events.log({ name: 'pending', sessionId: 's1', at: 1_000 })
+    await events.log({ name: 'done', sessionId: 's1', at: 2_000 })
+
+    const all = await events.listUnflushed()
+    const done = all.find((row) => row.name === 'done')
+    expect(done).toBeDefined()
+    await events.markFlushed([done!.id], 9_000)
+
+    const pending = await events.listUnflushed()
+    expect(pending.map((row) => row.name)).toEqual(['pending'])
+    expect(pending[0]!.flushedAt).toBeNull()
+  })
+
+  it('markFlushed is a no-op for an empty id list', async () => {
+    await events.log({ name: 'app_open', sessionId: 's1' })
+    await events.markFlushed([])
+    expect((await events.listUnflushed())).toHaveLength(1)
+  })
+
+  it('does not rewrite an already flushed row', async () => {
+    await events.log({ name: 'once', sessionId: 's1', at: 1_000 })
+    const [row] = await events.listUnflushed()
+    await events.markFlushed([row!.id], 5_000)
+    await events.markFlushed([row!.id], 9_000)
+
+    const listed = await events.list()
+    expect(listed[0]!.flushedAt).toBe(5_000)
+  })
 })

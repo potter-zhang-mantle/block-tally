@@ -307,8 +307,8 @@ export default function ProfileScreen() {
         </ListGroup>
 
         <Text style={styles.note}>
-          使用统计只记录功能用了几次、记一笔花了多久，不含金额、商户、备注和自定义分类名。
-          数据留在本机，关掉即删除。
+          使用统计只记录功能用了几次、记一笔花了多久，不含金额原值、商户、备注和自定义分类名。
+          开启后会批量上报；关掉即停止并清空本机队列。
         </Text>
 
         <Text style={styles.footer}>
