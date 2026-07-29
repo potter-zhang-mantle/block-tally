@@ -1,4 +1,9 @@
 import type { AppServices } from '@/lib/db'
+import {
+  bindFlushContext,
+  flushPendingEvents,
+  setFlushEnabled,
+} from '@/lib/telemetry-flush'
 import { bucketAmount, categoryLabel } from '@blocktally/core'
 import { createId } from '@blocktally/db'
 
@@ -40,6 +45,8 @@ let isEnabled = false
 let needsNotice = false
 const sessionId = createId()
 
+export { flushPendingEvents } from '@/lib/telemetry-flush'
+
 function reportFailure(scope: string, error: unknown): void {
   // Telemetry must never interrupt the user; surface it in dev only.
   if (__DEV__) console.warn(`[analytics] ${scope} failed`, error)
@@ -56,12 +63,15 @@ export async function initAnalytics(services: AppServices): Promise<void> {
     const stored = await services.prefs.read()
     isEnabled = stored.analyticsEnabled
     needsNotice = stored.noticeAckedAt === null
+    bindFlushContext({ events: services.events, prefs: services.prefs, enabled: isEnabled })
 
-    // Fire-and-forget: retention cleanup must not sit on the startup path.
-    if (isEnabled)
+    // Fire-and-forget: retention cleanup and flush must not sit on the startup path.
+    if (isEnabled) {
       services.events
         .prune(Date.now() - RETENTION_DAYS * MS_PER_DAY)
         .catch((error: unknown) => reportFailure('prune', error))
+      void flushPendingEvents()
+    }
   } catch (error) {
     isEnabled = false
     reportFailure('init', error)
@@ -103,12 +113,14 @@ export async function setAnalyticsEnabled(enabled: boolean): Promise<void> {
 
   await prefs.update({ analyticsEnabled: enabled })
   isEnabled = enabled
+  setFlushEnabled(enabled)
 
   if (!enabled) {
     await log.clear()
     return
   }
   track(EVENTS.analyticsEnabled)
+  void flushPendingEvents()
 }
 
 export interface TxnEventInput {

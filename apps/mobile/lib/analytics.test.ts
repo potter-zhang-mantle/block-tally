@@ -22,6 +22,8 @@ function makeServices(overrides: { analyticsEnabled?: boolean; noticeAckedAt?: n
         logged.push(input)
       }),
       list: vi.fn(async () => []),
+      listUnflushed: vi.fn(async () => []),
+      markFlushed: vi.fn(async () => {}),
       prune: vi.fn(async (cutoffMs: number) => {
         pruned.push(cutoffMs)
         return 0

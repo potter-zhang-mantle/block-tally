@@ -1,6 +1,7 @@
 import {
   acknowledgeAnalyticsNotice,
   EVENTS,
+  flushPendingEvents,
   initAnalytics,
   needsAnalyticsNotice,
   setAnalyticsEnabled,
@@ -13,7 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import type { LedgerRepository } from '@blocktally/db'
 
@@ -26,7 +27,7 @@ const queryClient = new QueryClient()
 function showAnalyticsNotice(): void {
   Alert.alert(
     '关于使用统计',
-    '为了知道记账够不够快，我们会记录匿名的使用统计：功能用了几次、记一笔花了多久。\n\n不含金额、商户、备注和你自定义的分类名。数据留在本机，你随时可以在「我的」里关掉。',
+    '为了知道记账够不够快，我们会记录匿名的使用统计：功能用了几次、记一笔花了多久。\n\n不含金额原值、商户、备注和你自定义的分类名。开启后会批量上报到我们的服务器；你随时可以在「我的」里关掉并清空。',
     [
       {
         text: '不参与',
@@ -57,6 +58,15 @@ export default function RootLayout() {
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : '数据库初始化失败')
       })
+  }, [])
+
+  // Flush again when returning to the foreground — cold start already tried once,
+  // but events logged while backgrounded still need a path out.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void flushPendingEvents()
+    })
+    return () => sub.remove()
   }, [])
 
   if (error)
@@ -93,6 +103,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="add" options={{ presentation: 'modal', headerShown: false }} />
             <Stack.Screen name="accounts" options={{ title: '账户' }} />
+            <Stack.Screen name="categories" options={{ title: '分类管理' }} />
             <Stack.Screen name="txn/[id]" options={{ title: '明细' }} />
           </Stack>
         </RepositoryProvider>

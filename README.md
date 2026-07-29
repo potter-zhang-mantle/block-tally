@@ -10,6 +10,20 @@ pnpm test
 pnpm --filter @blocktally/mobile start
 ```
 
+### 埋点上报（本地联调）
+
+匿名使用统计先写本机 `event` 队列，再批量 POST 到 `apps/sync`。未设置 `EXPO_PUBLIC_SYNC_URL` 时不上报（Expo Go 默认如此）。
+
+```bash
+# terminal 1 — 内存入库，重启进程会丢数据（Neon 接线另 PR）
+pnpm --filter @blocktally/sync dev
+
+# terminal 2
+EXPO_PUBLIC_SYNC_URL=http://localhost:3000 pnpm --filter @blocktally/mobile start
+```
+
+可选：服务端设 `TELEMETRY_INGEST_TOKEN`，客户端设同值的 `EXPO_PUBLIC_TELEMETRY_TOKEN`。
+
 ## 设计系统
 
 界面依据 **BlockTally Design System v1.0**（Claude Design 项目 `BlockTally-Design-System.dc.html`）实现。
@@ -35,11 +49,13 @@ pnpm --filter @blocktally/mobile start
 - 账户：净资产聚合、资金 / 信用分组
 - 我的：「你的数据现在在哪」、JSON / CSV 全量导出（永久免费、不带锁）
 - 本地 SQLite（expo-sqlite）+ oplog 追加写路径（txn 与 budget 变更均入链）
+- 匿名埋点本地队列 + `apps/sync` `/api/telemetry` 冲洗（内存存储；Neon/Vercel 另 PR）
 - CN 构建使用 `@blocktally/chain-stub`
 
 ## 尚未做（按 TRD 后续周）
 
 - SQLCipher 全库加密（见 [ADR-009](docs/trd/adr/ADR-009-sqlcipher-deferred.md)：MVP 暂缓，内测前必须落地）
+- 埋点 Neon 持久化 + Vercel 部署 + 看板
 - 设计稿中依赖后续能力的界面：Onboarding、AI 一句话记账、账单 CSV 导入确认、订阅付费墙、
   Global 深色版 / Wallet import / 链上语义化
 - AI 一句话 / CSV 导入（Phase 0.5）

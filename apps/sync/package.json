@@ -1,0 +1,26 @@
+{
+  "name": "@blocktally/sync",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@blocktally/core": "workspace:*",
+    "next": "^15.5.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@blocktally/config": "workspace:*",
+    "@types/node": "^22.16.5",
+    "@types/react": "~19.2.2",
+    "@vitest/coverage-v8": "^3.2.7",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.7"
+  }
+}

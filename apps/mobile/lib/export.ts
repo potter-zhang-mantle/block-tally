@@ -26,8 +26,9 @@ export function exportCsv(snapshot: ExportSnapshot): Promise<string> {
 }
 
 /**
- * Phase 0 telemetry hand-off: 内测 users share this file back so the D30 /
- * 记账时长 gates can be measured before the sync service exists (TRD-01 §1).
+ * Offline hand-off when automatic flush is unavailable (no EXPO_PUBLIC_SYNC_URL
+ * or the ingest endpoint is down). 内测 can still share this file so D30 /
+ * 记账时长 gates stay measurable (TRD-01 §1).
  */
 export async function exportDiagnostics(): Promise<string> {
   const { events, prefs } = await getServices()
