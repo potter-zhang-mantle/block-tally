@@ -1,0 +1,119 @@
+# 分类管理（TRD-01 §1 的「自定义分类」）。
+#
+# 三条不对称规则是这条 flow 真正要守的东西：
+#   - 新建的分类立刻能在记账页选到；
+#   - 预设分类可改名、可隐藏，但不提供删除——它的 slug 是账单识别与 AI 分类
+#     的词汇表，删掉无法从界面恢复；
+#   - 被账目引用的分类同样不能删，否则那些账目会失去归属。
+#
+# 全程用 id 定位而非文案：ListRow 与 CategoryPicker 的 accessibilityLabel 都是
+# 合成串（`名称 值` / `分类 名称`），文本断言匹配不上——03-export 已经栽过
+# 一次，这里不重复。
+appId: ${APP_ID}
+name: 分类管理
+---
+- clearState
+- launchApp
+# clearState 保证每次都是首启，告知必定出现——所以这里要「等它出现」而不是
+# 「检查它此刻是否可见」。runFlow/when 是一次性判定，弹窗晚于首帧时条件不成立
+# 就被跳过，随后弹窗遮住底部 tab，后续步骤全挂。CI 上前几条 flow 能过只是
+# 设备快慢恰好命中，本地 API 36 emulator 上稳定复现。
+- extendedWaitUntil:
+    visible: '关于使用统计'
+    timeout: 20000
+- tapOn: '好'
+
+- tapOn:
+    id: 'tab-settings'
+- scrollUntilVisible:
+    element:
+      id: 'row-categories'
+    direction: DOWN
+- tapOn:
+    id: 'row-categories'
+
+# 用收入类型建：收入预设只有 3 个，新建的第 4 个在记账页宫格首屏必然可见。
+# 支出侧有 10 个预设，新分类要横向滚过去才看得到——而 Maestro 的横向滚动手势
+# 在 Android 上不生效（iOS 通过、Android 挂在这一步）。换个不依赖滚动的场景，
+# 验证的语义不变。
+- tapOn:
+    id: 'segmented-income'
+
+# 新建一个自定义分类。
+- tapOn:
+    id: 'category-add'
+- tapOn:
+    id: 'category-name'
+- inputText: '宠物'
+- hideKeyboard
+- tapOn:
+    id: 'category-save'
+
+# 新分类的 sortOrder 排在预设之后，所以它在列表底部——滚动到它，不要假设
+# 一屏放得下（清空账本那条 flow 已经在 CI 上栽过同一个坑）。
+- scrollUntilVisible:
+    element:
+      id: 'category-row-宠物'
+    direction: DOWN
+
+# 新分类必须立刻能在记账页用上，否则「自定义分类」等于没做。
+#
+# 分类管理是 push 出来的 Stack 页面，盖住了底部 tab。这里用重启回首页而不是
+# back：iOS 上 Maestro 的 back 靠边缘滑动实现，在这个页面不触发（会报
+# COMPLETED 但画面没变）。不带 clearState 的 launchApp 保留数据，可靠得多。
+- launchApp
+- tapOn:
+    id: 'tab-add'
+- tapOn:
+    id: 'segmented-income'
+- assertVisible:
+    id: 'picker-category-宠物'
+- tapOn: '取消'
+
+# 未被引用的自定义分类可以删除。
+- tapOn:
+    id: 'tab-settings'
+- scrollUntilVisible:
+    element:
+      id: 'row-categories'
+    direction: DOWN
+- tapOn:
+    id: 'row-categories'
+- tapOn:
+    id: 'segmented-income'
+- scrollUntilVisible:
+    element:
+      id: 'category-row-宠物'
+    direction: DOWN
+- tapOn:
+    id: 'category-row-宠物'
+- assertVisible:
+    id: 'category-delete'
+- tapOn:
+    id: 'category-delete'
+- assertNotVisible:
+    id: 'category-row-宠物'
+
+# 预设分类：可以隐藏，但不给删除按钮。（餐饮 是支出侧的预设）
+- tapOn:
+    id: 'segmented-expense'
+- tapOn:
+    id: 'category-row-餐饮'
+- assertNotVisible:
+    id: 'category-delete'
+- tapOn:
+    id: 'category-hide'
+# 「已隐藏」分组在「使用中」列表下方；支出侧有 9 个使用中，够不够一屏取决于
+# 屏幕高度（Android 上就够不到）。滚过去，别赌屏幕尺寸。
+- scrollUntilVisible:
+    element:
+      text: '已隐藏 · 1'
+    direction: DOWN
+
+# 隐藏后不再出现在记账页宫格。
+- launchApp
+- tapOn:
+    id: 'tab-add'
+- assertNotVisible:
+    id: 'picker-category-餐饮'
+- tapOn: '取消'

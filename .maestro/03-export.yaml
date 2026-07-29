@@ -14,11 +14,14 @@ name: 导出前的明文警告与取消路径
 ---
 - clearState
 - launchApp
-- runFlow:
-    when:
-      visible: '关于使用统计'
-    commands:
-      - tapOn: '好'
+# clearState 保证每次都是首启，告知必定出现——所以这里要「等它出现」而不是
+# 「检查它此刻是否可见」。runFlow/when 是一次性判定，弹窗晚于首帧时条件不成立
+# 就被跳过，随后弹窗遮住底部 tab，后续步骤全挂。CI 上前几条 flow 能过只是
+# 设备快慢恰好命中，本地 API 36 emulator 上稳定复现。
+- extendedWaitUntil:
+    visible: '关于使用统计'
+    timeout: 20000
+- tapOn: '好'
 
 # 先记一笔，对空账本导出说明不了问题。
 - tapOn:

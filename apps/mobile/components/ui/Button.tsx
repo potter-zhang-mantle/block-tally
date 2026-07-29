@@ -20,6 +20,8 @@ export interface ButtonProps {
   /** Renders full-width; the default for the thumb-zone primary action. */
   block?: boolean
   accessibilityLabel?: string
+  /** Stable hook for E2E. Prefer this over matching the Chinese label. */
+  testID?: string
   style?: StyleProp<ViewStyle>
 }
 
@@ -32,10 +34,12 @@ export function Button({
   disabled = false,
   block = true,
   accessibilityLabel,
+  testID,
   style,
 }: ButtonProps) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}

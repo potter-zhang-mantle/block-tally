@@ -33,6 +33,7 @@ export function CategoryPicker({ categories, selectedId, onSelect }: CategoryPic
             key={category.id}
             accessibilityRole="button"
             accessibilityState={{ selected }}
+            testID={`picker-category-${category.name}`}
             accessibilityLabel={`分类 ${category.name}`}
             onPress={() => onSelect(category.id)}
             style={styles.tile}
