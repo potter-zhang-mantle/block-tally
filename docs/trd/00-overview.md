@@ -161,4 +161,4 @@ UI 层约束：CN 版不存在「钱包」入口的任何残留（路由、文�
 | [ADR-006](adr/ADR-006-auth.md) | magic link 首发 | 02 号 |
 | [ADR-007](adr/ADR-007-llm-provider.md) | 千问主 + DeepSeek 备 | 12 号 |
 | [ADR-008](adr/ADR-008-shared-ledger.md) | 共享账本：乐观提交 + 挑战期 | 03 号 |
-| [ADR-009](adr/ADR-009-sqlcipher-deferred.md) | Phase 0 MVP 暂缓 SQLCipher | 14 号 |
+| [ADR-009](adr/ADR-009-sqlcipher-deferred.md) | Phase 0 MVP 暂缓 SQLCipher（已 Superseded） | 14 号 |

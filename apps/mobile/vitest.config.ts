@@ -28,7 +28,8 @@ export default defineConfig({
       // Excluded because they cannot run under a node-only harness, NOT
       // because they are unimportant. Each is a thin shell whose logic was
       // pushed into a testable pure module:
-      //   db.ts            → opens expo-sqlite at import time
+      //   db.ts            → opens expo-sqlite + SQLCipher at runtime; key /
+      //                      header helpers are covered in db-key.test.ts
       //   export.ts        → expo-file-system / expo-sharing; the CSV and
       //                      diagnostics serialization lives in export-format.ts
       //   queries.ts       → TanStack Query hooks, need a React renderer
